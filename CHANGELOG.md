@@ -9,3 +9,4 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - label bug reports bug only (#5)
+- set Railway's service settings with IaC, not railway.json (#10)
