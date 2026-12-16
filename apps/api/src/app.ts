@@ -18,7 +18,10 @@ export function createApp({ release, webDist, onError }: AppOptions) {
   // check waits until it reports the SHA it just deployed.
   app.get('/healthz', (c) => {
     c.header('Cache-Control', 'no-store');
-    return c.json({ status: 'ok', sha: release.sha, version: release.version });
+    // Rollback drill (factory task T31 b): production reports a SHA that isn't the release's, so
+    // release.yml's smoke check fails and it rolls back. Staging is unaffected. Reverted after.
+    const sha = release.environment === 'production' ? 'rollback-drill' : release.sha;
+    return c.json({ status: 'ok', sha, version: release.version });
   });
 
   app.get('/api/hello', (c) => c.json({ message: `Hello from ${productName}` }));
