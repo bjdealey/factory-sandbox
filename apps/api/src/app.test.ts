@@ -16,6 +16,14 @@ describe('/healthz', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.json()).toEqual({ status: 'ok', sha: 'abc123', version: '1.2.3' });
   });
+
+  test('reports a wrong SHA in production, for the rollback drill', async () => {
+    const app = createApp({
+      release: { sha: 'abc123', version: '1.2.3', environment: 'production' },
+    });
+    const res = await app.request('/healthz');
+    expect(await res.json()).toEqual({ status: 'ok', sha: 'rollback-drill', version: '1.2.3' });
+  });
 });
 
 describe('/api', () => {
