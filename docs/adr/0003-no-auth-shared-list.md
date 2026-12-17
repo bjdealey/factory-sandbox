@@ -18,7 +18,7 @@ the whole list can hold.
 ## Decision
 
 - No accounts, sessions, cookies or tokens. Every visitor sees and changes the same list.
-- The API enforces the limits in CONSTRAINTS.md on every request: at most 100 todos (409
+- The API enforces the limits in CONSTRAINTS.md on every request: at most 50 todos (409
   after that), 200 characters of text, 5 tags of 20 characters, 4 KB bodies (413).
 - The page tells visitors the list is shared and is emptied on every deploy.
 - Todo text and tags are rendered as text only, never as HTML.

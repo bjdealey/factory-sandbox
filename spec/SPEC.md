@@ -35,7 +35,7 @@ commas, then press Add (or Enter).
   characters of `a-z`, `0-9` or `-` and starts with a letter or digit.
 - Breaking a rule shows a message next to the form saying which rule, and nothing is added.
   The server checks the same rules and is the authority.
-- When the list already holds 100 todos, adding is refused with "The list is full (100
+- When the list already holds 50 todos, adding is refused with "The list is full (50
   todos). Delete one first."
 
 **S3. Tick a todo done or undone.** As a visitor, I tick a todo's checkbox.
@@ -56,7 +56,7 @@ commas, then press Add (or Enter).
   marked as pressed.
 - Clicking the chosen tag again, or **All**, shows every todo.
 - If the last todo with the chosen tag is deleted, the filter goes back to **All**.
-- Filtering happens in the page over the loaded list (at most 100 todos); the API has no
+- Filtering happens in the page over the loaded list (at most 50 todos); the API has no
   filter parameter.
 
 ### What "shared" means
@@ -151,7 +151,7 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
 
 - **Unit (Vitest):** `packages/shared` validation and tag normalising, every rule and edge
   (0 and 5 tags, 6 tags, 200 and 201 characters, duplicates, bad characters).
-- **API (Vitest, `app.request`)**: every endpoint's success and error cases, the 100-todo cap,
+- **API (Vitest, `app.request`)**: every endpoint's success and error cases, the 50-todo cap,
   the body-size limit and newest-first ordering, each test with its own store.
 - **Component (Vitest + Testing Library, jsdom):** the page with `fetch` stubbed: empty state,
   adding, validation messages, ticking, deleting, the filter bar, the load-error alert.
@@ -196,7 +196,7 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
    title "Tagged Todos". It changes no data. The owner may try the four actions there by hand.
 3. `GET`, `POST`, `PATCH` and `DELETE` on `/api/todos` behave as in
    [interfaces.md](interfaces.md), including the 400, 404, 409 and 413 cases.
-4. The 101st todo is refused with 409, and the page says the list is full.
+4. The 51st todo is refused with 409, and the page says the list is full.
 5. `pnpm factory:check`, `pnpm test` (with coverage) and `pnpm e2e` pass; the e2e spec leaves
    no todo carrying its run tag behind.
 6. The factory builds it from three or four `factory:task` issues without asking the owner
@@ -211,7 +211,7 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
   prove tags work.
 - **Due dates, priorities, reminders.**
 - **Live sync between visitors:** changes show on reload.
-- **Rate limiting:** the 100-todo cap and input limits bound memory for a toy.
+- **Rate limiting:** the 50-todo cap and input limits bound memory for a toy.
 - **Remembering the filter in the URL.**
 - **Native mobile and desktop apps:** later milestones; V1 is web + API.
 

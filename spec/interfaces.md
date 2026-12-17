@@ -22,7 +22,7 @@ export const productName = 'Tagged Todos';
 
 /** The product limits from CONSTRAINTS.md. Both apps read them from here; none is repeated. */
 export const LIMITS = {
-  maxTodos: 100,
+  maxTodos: 50,
   maxTextLength: 200,
   maxTags: 5,
   maxTagLength: 20,
@@ -62,7 +62,7 @@ export interface ApiError {
 
 /** The fixed error messages in section 2's table; the validators' messages are below. */
 export const MESSAGES = {
-  listFull: 'The list is full (100 todos). Delete one first.',
+  listFull: 'The list is full (50 todos). Delete one first.',
   tooLarge: 'Requests can be at most 4 KB.',
   todoNotFound: "That todo doesn't exist any more.",
   routeNotFound: 'No such API route.',
@@ -123,7 +123,7 @@ written out a second time in either app.
 | 400    | `invalid`        | Body isn't JSON, or fails validation               | the validator's, from section 1 |
 | 404    | `not found`      | `PATCH` on an unknown id                           | `MESSAGES.todoNotFound`         |
 | 404    | `not found`      | Any unknown `/api/*` path (the existing catch-all) | `MESSAGES.routeNotFound`        |
-| 409    | `full`           | `POST` when the list already holds 100 todos       | `MESSAGES.listFull`             |
+| 409    | `full`           | `POST` when the list already holds 50 todos        | `MESSAGES.listFull`             |
 | 413    | `too large`      | Body over 4096 bytes (Hono's `bodyLimit`)          | `MESSAGES.tooLarge`             |
 | 500    | `internal error` | Anything unexpected; details go to Sentry only     | `MESSAGES.internal`             |
 
@@ -140,7 +140,7 @@ change, and their tests are updated to expect the message.
 | `DELETE /api/todos/:id` | —           | `204`, no body          | —             | yes        |
 
 - **`GET /api/todos`** returns every todo, newest first (latest `createdAt` first; a todo added
-  later in the same millisecond comes first). No pagination: the 100-todo cap bounds the list.
+  later in the same millisecond comes first). No pagination: the 50-todo cap bounds the list.
   If the cap is ever raised, pagination arrives as optional query parameters.
 - **`POST /api/todos`** validates with `validateNewTodo`, checks the cap, then stores and
   returns the cleaned todo (`done: false`). Each call adds a todo, so the page never retries it

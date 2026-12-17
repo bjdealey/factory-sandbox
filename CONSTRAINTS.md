@@ -38,13 +38,13 @@ They bound memory on a public URL anyone can write to.
 
 | Limit             | Value                                                       | Why                                             |
 | ----------------- | ----------------------------------------------------------- | ----------------------------------------------- |
-| Todos in the list | at most 100; the 101st gets 409                             | Bounds memory; plenty for a demo                |
+| Todos in the list | at most 50; the 51st gets 409                               | Bounds memory; plenty for a demo                |
 | Todo text         | 1–200 characters after trimming                             | One line of text; stops megabyte todos          |
 | Tags per todo     | 0–5                                                         | Enough to show tags; keeps the filter bar short |
 | Tag               | 1–20 characters, `[a-z0-9-]`, starts with a letter or digit | Safe to show as a button and compare exactly    |
 | Request body      | at most 4 KB; larger gets 413                               | Largest valid todo is well under 1 KB           |
 
-Worst case the store holds about 100 × 1 KB = 100 KB.
+Worst case the store holds about 50 × 1 KB = 50 KB.
 
 ## Enforced with numbers
 

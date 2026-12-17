@@ -25,7 +25,7 @@ first, then the page in two slices, then the end-to-end proof, tab title and cov
   and by the API as the authority.
 - **In-memory store behind `TodoStore`** (ADR 0002), passed into `createApp()` so every test
   gets a fresh one; one replica per environment.
-- **No sign-in; limits bound abuse** (ADR 0003): 100 todos, 200 characters, 5 tags of 20
+- **No sign-in; limits bound abuse** (ADR 0003): 50 todos, 200 characters, 5 tags of 20
   characters, 4 KB bodies. Todo text and tags are rendered as text only.
 - **The page reloads the whole list after every add, tick or delete**, success or failure
   (SPEC "What shared means"); filtering happens in the page.
@@ -71,7 +71,7 @@ first, then the page in two slices, then the end-to-end proof, tab title and cov
 | ------------------------------------------------- | -------------------------------------- |
 | S1 heading, sharing line, list, empty, load error | #25 (heading via #24)                  |
 | S1 tab title                                      | #27                                    |
-| S2 add, tag normalising, rules, 100-todo cap      | #24, #25                               |
+| S2 add, tag normalising, rules, 50-todo cap       | #24, #25                               |
 | S2 filter resets to All on add                    | #26                                    |
 | S3 tick done or undone                            | #24, #26                               |
 | S4 delete, including already-deleted              | #24, #26                               |

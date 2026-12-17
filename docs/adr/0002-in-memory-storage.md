@@ -12,8 +12,8 @@ Accepted (with the spec PR, Gate 1)
 
 The owner chose in the Define interview that todos need not survive a deploy or restart. The
 template has no database: the repo has a `db:migrate` script but no database is provisioned for
-this product. V1 must stay at about three issues, and the list is capped at 100 todos of at most
-about 1 KB each (CONSTRAINTS.md), so the whole data set is under 100 KB.
+this product. V1 must stay at about three issues, and the list is capped at 50 todos of at most
+about 1 KB each (CONSTRAINTS.md), so the whole data set is under 50 KB.
 
 ## Decision
 
