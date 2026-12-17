@@ -122,6 +122,8 @@ Dependencies such as the store are passed in, so tests can give each case a fres
 ```ts
 import { validateNewTodo } from '@factory-sandbox/shared';
 
+const LIST_FULL = 'The list is full (100 todos). Delete one first.';
+
 export function createApp({ release, webDist, onError, store = createTodoStore() }: AppOptions) {
   const app = new Hono();
 
@@ -129,7 +131,7 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     const result = validateNewTodo(await c.req.json().catch(() => null));
     if (!result.ok) return c.json({ error: 'invalid', message: result.message }, 400);
     const added = store.add(result.value);
-    if (!added.ok) return c.json({ error: 'full', message: added.message }, 409);
+    if (!added.ok) return c.json({ error: 'full', message: LIST_FULL }, 409);
     return c.json({ todo: added.todo }, 201);
   });
   // ...
