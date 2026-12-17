@@ -25,8 +25,11 @@ Build on the template exactly as it is and add **no runtime dependencies**:
   ([spec/interfaces.md](../../spec/interfaces.md) section 1). Both apps import them, so a rule
   is written once.
 - The API uses Hono's built-in pieces only (routing, JSON, `bodyLimit`).
-- The page uses React state and `fetch`; no router, state library, form library or UI kit. Plain
-  CSS in one stylesheet.
+- The page uses React state and `fetch`; no router, state library, form library or UI kit. No
+  stylesheet in V1: semantic HTML only (`<s>` for done todos), which keeps each issue's file
+  count down.
+- Shared types, limits and error messages (`ApiError`, `MESSAGES`) live in `packages/shared`,
+  so neither app imports the other.
 - Validation is hand-written TypeScript in `packages/shared`, not a schema library.
 
 ## Alternatives Considered

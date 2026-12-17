@@ -54,6 +54,22 @@ export interface DonePatch {
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; message: string };
 
+/** Every API error body (section 2). Both apps use this one definition. */
+export interface ApiError {
+  error: 'invalid' | 'full' | 'not found' | 'too large' | 'internal error';
+  message: string; // a plain sentence, safe to show to a visitor
+}
+
+/** The fixed error messages in section 2's table; the validators' messages are below. */
+export const MESSAGES = {
+  listFull: 'The list is full (100 todos). Delete one first.',
+  tooLarge: 'Requests can be at most 4 KB.',
+  todoNotFound: "That todo doesn't exist any more.",
+  routeNotFound: 'No such API route.',
+  internal: 'Something went wrong. Try again.',
+  network: "Couldn't reach the server. Try again.",
+} as const;
+
 /**
  * Trims and lower-cases each tag, drops empty ones and merges duplicates, keeping first-seen
  * order. A string is split on commas first, so the web form's text can be passed as it is:
@@ -98,25 +114,21 @@ origin.
 
 ### Errors
 
-Every error response, old routes included, has one shape:
+Every error response, old routes included, has one shape: `ApiError` from `packages/shared`
+(section 1), `{ error, message }`. The messages come from `MESSAGES` or the validators; none is
+written out a second time in either app.
 
-```ts
-export interface ApiError {
-  error: 'invalid' | 'full' | 'not found' | 'too large' | 'internal error';
-  message: string; // a plain sentence, safe to show to a visitor
-}
-```
-
-| Status | `error`          | When                                                                                            |
-| ------ | ---------------- | ----------------------------------------------------------------------------------------------- |
-| 400    | `invalid`        | Body isn't JSON, or fails validation; `message` is from the table above                         |
-| 404    | `not found`      | `PATCH` on an unknown id; any unknown `/api/*` path                                             |
-| 409    | `full`           | `POST` when the list already holds 100 todos: `The list is full (100 todos). Delete one first.` |
-| 413    | `too large`      | Body over 4096 bytes (Hono's `bodyLimit`): `Requests can be at most 4 KB.`                      |
-| 500    | `internal error` | Anything unexpected: `Something went wrong. Try again.` Details go to Sentry only               |
+| Status | `error`          | When                                               | `message`                       |
+| ------ | ---------------- | -------------------------------------------------- | ------------------------------- |
+| 400    | `invalid`        | Body isn't JSON, or fails validation               | the validator's, from section 1 |
+| 404    | `not found`      | `PATCH` on an unknown id                           | `MESSAGES.todoNotFound`         |
+| 404    | `not found`      | Any unknown `/api/*` path (the existing catch-all) | `MESSAGES.routeNotFound`        |
+| 409    | `full`           | `POST` when the list already holds 100 todos       | `MESSAGES.listFull`             |
+| 413    | `too large`      | Body over 4096 bytes (Hono's `bodyLimit`)          | `MESSAGES.tooLarge`             |
+| 500    | `internal error` | Anything unexpected; details go to Sentry only     | `MESSAGES.internal`             |
 
 The existing catch-all and error handler gain the `message` field; their `error` values don't
-change.
+change, and their tests are updated to expect the message.
 
 ### Endpoints
 
@@ -182,15 +194,21 @@ export function setDone(id: string, done: boolean): Promise<Todo>;
 export function deleteTodo(id: string): Promise<void>;
 ```
 
+`ApiError`, `Todo`, `NewTodo` and `MESSAGES` are imported from `@factory-sandbox/shared`, never
+from `apps/api`.
+
 - A non-2xx response throws `ApiRequestError` with the body's `error` and `message`. A body that
-  isn't an `ApiError` gives `code: 'internal error'` and `Something went wrong. Try again.`
-- A network failure throws `status: 0`, `code: 'network'`,
-  `Couldn't reach the server. Try again.`
+  isn't an `ApiError` gives `code: 'internal error'` and `MESSAGES.internal`.
+- A network failure throws `status: 0`, `code: 'network'`, `MESSAGES.network`.
 - The page validates with `validateNewTodo` before calling `addTodo`, so a 400 is rare; when
   one comes back, its `message` is shown the same way.
-- `setDone` failing with 404 means someone else deleted the todo: the page removes it from its
-  list and shows no error. Any other failure of `setDone` or `deleteTodo` shows the message in
-  the page's alert and reloads the list.
+- **After every add, tick or delete, success or failure, the page reloads the whole list with
+  `listTodos()`.** That is how a visitor sees other people's changes (SPEC "What shared
+  means"), and how a visitor told "the list is full" gets to see todos they can delete.
+- On failure, the page shows the error's `message` in its alert, except `setDone` failing with
+  404: someone else deleted the todo, and the reload simply drops it, with no error shown.
+- If the reload itself fails, the page keeps the list it has and shows the load-error alert
+  with **Try again**.
 
 ## 4. The page's accessible names
 

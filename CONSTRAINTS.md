@@ -48,24 +48,29 @@ Worst case the store holds about 100 × 1 KB = 100 KB.
 
 ## Enforced with numbers
 
-| Dimension       | Rule                                                                                                 | Checked by                                                                 | Runs at                         |
-| --------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
-| Types           | Zero type errors                                                                                     | `pnpm typecheck`                                                           | quality gate (task end), CI     |
-| Lint and format | Zero ESLint errors; Prettier clean                                                                   | `pnpm lint`                                                                | quality gate, CI                |
-| Tests           | Every test passes; every change has tests                                                            | `pnpm test` (`pnpm factory:check` runs those affected)                     | quality gate, CI                |
-| Coverage        | Line coverage ≥ 80% over `apps/*/src` and `packages/*/src` (entry points and Sentry wiring excluded) | `pnpm test` with Vitest's v8 coverage thresholds (added by the first task) | CI                              |
-| End to end      | The full Playwright suite passes against staging, and leaves no todos behind                         | `E2E_BASE_URL=<staging> pnpm e2e`                                          | Verify (`e2e` check)            |
-| Secrets         | No secret pushed                                                                                     | GitHub secret scanning with push protection (on for this repo)             | every push                      |
-| Dependencies    | Nothing at high or critical in production dependencies                                               | `pnpm audit --prod`                                                        | Verify (`security-performance`) |
-| Page load       | LCP ≤ 2500 ms on the home page                                                                       | Verify's browser sweep against staging                                     | Verify (`browser-sweep`)        |
-| Console         | No console errors or failed requests on the home page                                                | Verify's browser sweep against staging                                     | Verify (`browser-sweep`)        |
-| Bundle          | Main JS ≤ 120 KB gzipped                                                                             | `pnpm build`, then gzip size of `apps/web/dist/assets/*.js`                | Verify (`security-performance`) |
-| Errors reported | API and web errors reach Sentry with a readable stack; no internal detail in any response            | Verify's observability check; API tests for 500 bodies                     | CI, Verify (`observability`)    |
+| Dimension       | Rule                                                                                                 | Checked by                                                                                         | Runs at                         |
+| --------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Types           | Zero type errors                                                                                     | `pnpm typecheck`                                                                                   | quality gate (task end), CI     |
+| Lint and format | Zero ESLint errors; Prettier clean                                                                   | `pnpm lint`                                                                                        | quality gate, CI                |
+| Tests           | Every test passes; every change has tests                                                            | `pnpm test` (`pnpm factory:check` runs those affected)                                             | quality gate, CI                |
+| Coverage        | Line coverage ≥ 80% over `apps/*/src` and `packages/*/src` (entry points and Sentry wiring excluded) | `pnpm test`, whose script is `vitest run --coverage`; thresholds in `vitest.config.ts` (see below) | CI                              |
+| End to end      | The full Playwright suite passes against staging, and leaves no todo carrying its run tag behind     | `E2E_BASE_URL=<staging> pnpm e2e`                                                                  | Verify (`e2e` check)            |
+| Secrets         | No secret pushed                                                                                     | GitHub secret scanning with push protection (on for this repo)                                     | every push                      |
+| Dependencies    | Nothing at high or critical in production dependencies                                               | `pnpm audit --prod`                                                                                | Verify (`security-performance`) |
+| Page load       | LCP ≤ 2500 ms on the home page                                                                       | Verify's browser sweep against staging                                                             | Verify (`browser-sweep`)        |
+| Console         | No console errors or failed requests on the home page                                                | Verify's browser sweep against staging                                                             | Verify (`browser-sweep`)        |
+| Bundle          | Main JS ≤ 120 KB gzipped                                                                             | `pnpm build`, then gzip size of `apps/web/dist/assets/*.js`                                        | Verify (`security-performance`) |
+| Errors reported | API and web errors reach Sentry with a readable stack; no internal detail in any response            | Verify's observability check; API tests for 500 bodies                                             | CI, Verify (`observability`)    |
 
 Reasons for the numbers:
 
 - **Coverage 80%:** the skill's default. High enough that every feature needs a test, low enough
   to allow a config line. The toy's code is small, so this is reachable from the first task.
+  Coverage is switched on **only** by the root `test` script (`vitest run --coverage`), never by
+  `coverage.enabled` in `vitest.config.ts`: `pnpm factory:check` runs a partial
+  `vitest run --changed`, and measuring that would count untested files as 0% and fail every
+  task for reasons unrelated to the change. The first issue that needs it adds
+  `@vitest/coverage-v8` (dev dependency).
 - **LCP 2500 ms:** the Core Web Vitals "good" threshold, the skill's default.
 - **Bundle 120 KB gzipped:** measured today at 99 KB (React, React DOM and Sentry). The todo
   page should add a few KB; 120 KB leaves room for that and fails a new UI library.

@@ -8,7 +8,7 @@ Source: [INTENT.md](INTENT.md). Contracts: [interfaces.md](interfaces.md). Decis
 Tagged Todos is one shared todo list on the web. Anyone with the URL can add a todo with a few
 tags, tick it done or undone, delete it, and show only the todos with one tag. It's a toy: its
 job is to give the factory a real but tiny product to build end to end (Milestone 1,
-Checkpoint 6), in about three issues.
+Checkpoint 6), in about three issues (at most four, given the five-file limit per issue).
 
 Todos are kept in the API's memory. Every deploy or restart starts with an empty list; that is
 intended, not a bug.
@@ -27,7 +27,8 @@ intended, not a bug.
 **S2. Add a todo with tags.** As a visitor, I type a todo and, optionally, tags separated by
 commas, then press Add (or Enter).
 
-- The new todo appears at the top of the list; the form clears.
+- The new todo appears at the top of the list; the form clears. If a tag filter was on, it
+  goes back to **All**, so the new todo is always visible.
 - Tags are trimmed and lower-cased, empty entries are dropped and duplicates are merged, so
   `Home, work, home,` becomes `home`, `work`.
 - Text is 1–200 characters after trimming. A todo has at most 5 tags; each tag is 1–20
@@ -39,7 +40,8 @@ commas, then press Add (or Enter).
 
 **S3. Tick a todo done or undone.** As a visitor, I tick a todo's checkbox.
 
-- The todo shows as done (struck through) and stays done when the page is reloaded.
+- The todo shows as done (its text struck through with `<s>`) and stays done when the page is
+  reloaded.
 - Ticking it again marks it not done.
 
 **S4. Delete a todo.** As a visitor, I press a todo's Delete button.
@@ -60,15 +62,17 @@ commas, then press Add (or Enter).
 ### What "shared" means
 
 There is one list for everyone. There is no live sync: a visitor sees other people's changes
-when they reload or make a change of their own (every change returns the updated item, and the
-page reloads the list after an error). Last write wins.
+when they reload, or after any add, tick or delete of their own, because the page reloads the
+whole list from `GET /api/todos` after every one of those, whether it succeeded or failed
+(including "the list is full"). Last write wins.
 
 ## Tech Stack
 
 The template's, unchanged. No new runtime dependencies in V1.
 
 - **Language:** TypeScript (strict), Node.js 22.18 or later, pnpm workspaces.
-- **Web:** React 19 + Vite 8, in `apps/web`. Plain CSS in one stylesheet; no UI library.
+- **Web:** React 19 + Vite 8, in `apps/web`. No stylesheet and no UI library in V1: plain
+  semantic HTML (`<s>` for done todos, `aria-pressed` for the chosen tag).
 - **API:** Hono 5 on `@hono/node-server`, in `apps/api`. The same process serves `/healthz`,
   `/api/*` and the built SPA.
 - **Shared:** `packages/shared`: the `Todo` types, the limits and the validation both apps use.
@@ -103,15 +107,16 @@ apps/web/index.html          <title>Tagged Todos</title>
 apps/web/src/App.tsx         the page: form, filter bar, list
 apps/web/src/api.ts          typed fetch helpers for /api/todos (new)
 apps/web/src/*.test.tsx      component tests, next to the code
-packages/shared/src/         Todo types, limits, normaliseTags(), validateNewTodo()
+packages/shared/src/         Todo and ApiError types, limits, messages, normaliseTags(), validators
 e2e/                         Playwright specs; only side-effect-free ones carry @smoke
 spec/                        INTENT, SPEC, interfaces (this folder)
 docs/adr/                    architecture decisions
 tasks/plan.md                the plan; issues labelled factory:task are the tickets
 ```
 
-New files may be added under these folders; a task needing more than about five files is too
-big and gets split.
+New files may be added under these folders. An issue lists at most five likely files (the
+factory planner's rule; `pnpm-lock.yaml` rides along with `package.json` and isn't counted), so
+V1 is expected to come out at three or four issues.
 
 ## Code Style
 
@@ -120,9 +125,7 @@ Routes stay inside `createApp()` and are registered **before** its `/api/*` 404 
 Dependencies such as the store are passed in, so tests can give each case a fresh one:
 
 ```ts
-import { validateNewTodo } from '@factory-sandbox/shared';
-
-const LIST_FULL = 'The list is full (100 todos). Delete one first.';
+import { MESSAGES, validateNewTodo } from '@factory-sandbox/shared';
 
 export function createApp({ release, webDist, onError, store = createTodoStore() }: AppOptions) {
   const app = new Hono();
@@ -131,7 +134,7 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     const result = validateNewTodo(await c.req.json().catch(() => null));
     if (!result.ok) return c.json({ error: 'invalid', message: result.message }, 400);
     const added = store.add(result.value);
-    if (!added.ok) return c.json({ error: 'full', message: LIST_FULL }, 409);
+    if (!added.ok) return c.json({ error: 'full', message: MESSAGES.listFull }, 409);
     return c.json({ todo: added.todo }, 201);
   });
   // ...
@@ -153,12 +156,22 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
 - **Component (Vitest + Testing Library, jsdom):** the page with `fetch` stubbed: empty state,
   adding, validation messages, ticking, deleting, the filter bar, the load-error alert.
 - **End to end (Playwright, `e2e/`):** one spec walks add → tick → filter → delete against a
-  running server and deletes every todo it made. It is **not** tagged `@smoke`. The existing
-  `@smoke` spec stays side-effect free (it runs against production) and checks the new title.
+  running server. It is **not** tagged `@smoke`. Staging's list is shared with real visitors
+  and CI retries a failed spec once, so the spec:
+  - marks everything it makes with a run-unique id (for example `e2e-` and 8 random
+    characters), used as one of each todo's tags and in its text;
+  - deletes every todo carrying that tag through `DELETE /api/todos/:id` in `afterEach`, pass or
+    fail;
+  - ends by checking through `GET /api/todos` that no todo with that tag is left.
+- The existing `@smoke` spec stays side-effect free (it runs against production) and checks the
+  new title.
 - Every change has tests; `pnpm factory:check` passes before a task is done.
-- **Coverage:** line coverage of at least 80% over `apps/*/src` and `packages/*/src`, enforced
-  by Vitest's v8 coverage thresholds in `pnpm test` (CI). The first task adds
-  `@vitest/coverage-v8` (dev dependency) and the thresholds. See
+- **Coverage:** line coverage of at least 80% over `apps/*/src` and `packages/*/src` (entry
+  points such as `index.ts` and `main.tsx`, and the Sentry wiring, excluded). The thresholds and
+  include/exclude lists live in `vitest.config.ts`, but coverage is switched on **only** by the
+  root `test` script (`vitest run --coverage`), so CI's `pnpm test` enforces it while
+  `pnpm factory:check`'s partial `vitest run --changed` runs don't measure it. The first issue
+  that needs it adds `@vitest/coverage-v8` (dev dependency). See
   [CONSTRAINTS.md](../CONSTRAINTS.md).
 
 ## Boundaries
@@ -166,21 +179,27 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
 - **Always:** validate input on the server with the shared rules; keep routes before the
   `/api/*` catch-all; give each test its own store; keep `@smoke` specs free of side effects;
   run `pnpm factory:check`.
-- **Ask first (record it in the factory ledger and move on, per CLAUDE.md):** a new runtime
+- **Never without a spec change (nobody can be asked after Gate 1):** a new runtime
   dependency; a database or any storage that outlives the process; more than one replica;
-  changes to CI or release workflows.
+  changes to CI or release workflows. If an issue seems to need one, don't do it: record the
+  issue as blocked in the factory ledger, with the reason, and move on (per CLAUDE.md).
 - **Never:** commit secrets; edit `.claude/settings*.json`, `.factory/hooks/**` or
   `.github/workflows/release*.yml`; push to or merge into `main`; render todo text as HTML.
 
 ## Success Criteria
 
 1. On staging, a visitor can add a todo with tags, tick it, filter by one of its tags and
-   delete it, and the page title and heading read "Tagged Todos".
-2. `GET`, `POST`, `PATCH` and `DELETE` on `/api/todos` behave as in
+   delete it, and the page title and heading read "Tagged Todos". For this toy, staging counts
+   as "the live page" in INTENT's success line: it runs the same build that's released, and
+   it's where Verify can change data.
+2. On production, after Gate 2, the release's `@smoke` check passes: the page loads with the
+   title "Tagged Todos". It changes no data. The owner may try the four actions there by hand.
+3. `GET`, `POST`, `PATCH` and `DELETE` on `/api/todos` behave as in
    [interfaces.md](interfaces.md), including the 400, 404, 409 and 413 cases.
-3. The 101st todo is refused with 409, and the page says the list is full.
-4. `pnpm factory:check` and `pnpm e2e` pass; the e2e spec leaves no todos behind.
-5. The factory builds it from about three `factory:task` issues without asking the owner
+4. The 101st todo is refused with 409, and the page says the list is full.
+5. `pnpm factory:check`, `pnpm test` (with coverage) and `pnpm e2e` pass; the e2e spec leaves
+   no todo carrying its run tag behind.
+6. The factory builds it from three or four `factory:task` issues without asking the owner
    anything.
 
 ## Out of Scope (Deferred)
