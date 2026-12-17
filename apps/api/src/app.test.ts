@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { release } from '../../../scripts/release.ts';
+import { LIMITS, MESSAGES, type Todo } from '@factory-sandbox/shared';
 import { createApp } from './app.ts';
+import { createTodoStore, type TodoStore } from './todos.ts';
 
 describe('/healthz', () => {
   test('reports the release it runs, and is never cached', async () => {
@@ -18,29 +20,258 @@ describe('/healthz', () => {
   });
 });
 
+const testRelease = { sha: 'x', version: '0.0.0', environment: 'test' };
+
+/** A fresh app and store per test, with ids todo-1, todo-2... and a clock that never moves. */
+function build(options: { onError?: (error: unknown) => void; store?: TodoStore } = {}) {
+  let n = 0;
+  const store =
+    options.store ??
+    createTodoStore({
+      now: () => new Date('2026-12-17T10:00:00.000Z'),
+      newId: () => `todo-${++n}`,
+    });
+  return { app: createApp({ release: testRelease, store, onError: options.onError }), store };
+}
+
+const send = (app: ReturnType<typeof build>['app'], method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
 describe('/api', () => {
-  test('answers hello, and 404s unknown API paths as JSON', async () => {
-    const app = createApp({ release: { sha: 'x', version: '0.0.0', environment: 'test' } });
-    expect((await app.request('/api/hello')).status).toBe(200);
-    const missing = await app.request('/api/nope');
-    expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ error: 'not found' });
+  test('404s unknown API paths as JSON with a message, and /api/hello is gone', async () => {
+    const { app } = build();
+    for (const path of ['/api/nope', '/api/hello']) {
+      const missing = await app.request(path);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({
+        error: 'not found',
+        message: MESSAGES.routeNotFound,
+      });
+    }
+  });
+
+  test('every /api response is never cached', async () => {
+    const { app } = build();
+    const responses = [
+      await send(app, 'GET', '/api/todos'),
+      await send(app, 'POST', '/api/todos', { text: 'a', tags: [] }),
+      await send(app, 'POST', '/api/todos', { text: '', tags: [] }),
+      await send(app, 'PATCH', '/api/todos/todo-1', { done: true }),
+      await send(app, 'PATCH', '/api/todos/nope', { done: true }),
+      await send(app, 'DELETE', '/api/todos/todo-1'),
+      await send(app, 'POST', '/api/todos', 'x'.repeat(LIMITS.maxBodyBytes + 1)),
+      await send(app, 'GET', '/api/nope'),
+    ];
+    for (const res of responses) expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test('a 500 under /api is never cached either', async () => {
+    const broken: TodoStore = {
+      ...createTodoStore(),
+      list: () => {
+        throw new Error('secret detail');
+      },
+    };
+    const { app } = build({ store: broken });
+    const res = await app.request('/api/todos');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({ error: 'internal error', message: MESSAGES.internal });
   });
 
   test('reports errors and hides their details', async () => {
     const seen: unknown[] = [];
-    const app = createApp({
-      release: { sha: 'x', version: '0.0.0', environment: 'test' },
-      onError: (e) => seen.push(e),
-    });
+    const { app } = build({ onError: (e) => seen.push(e) });
     // Routes added after createApp come after its /api/* catch-all, so use another path.
     app.get('/boom', () => {
       throw new Error('secret detail');
     });
     const res = await app.request('/boom');
     expect(res.status).toBe(500);
-    expect(await res.text()).not.toContain('secret detail');
+    expect(await res.json()).toEqual({ error: 'internal error', message: MESSAGES.internal });
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe('GET /api/todos', () => {
+  test('is empty at first', async () => {
+    const { app } = build();
+    const res = await send(app, 'GET', '/api/todos');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ todos: [] });
+  });
+
+  test('lists newest first, even within the same millisecond', async () => {
+    const { app } = build();
+    for (const text of ['first', 'second', 'third']) {
+      await send(app, 'POST', '/api/todos', { text, tags: [] });
+    }
+    const { todos } = (await (await send(app, 'GET', '/api/todos')).json()) as { todos: Todo[] };
+    expect(todos.map((t) => t.text)).toEqual(['third', 'second', 'first']);
+  });
+});
+
+describe('POST /api/todos', () => {
+  test('creates a cleaned todo', async () => {
+    const { app } = build();
+    const res = await send(app, 'POST', '/api/todos', {
+      text: '  Buy milk ',
+      tags: ['Home', 'home'],
+      done: true,
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      todo: {
+        id: 'todo-1',
+        text: 'Buy milk',
+        tags: ['home'],
+        done: false,
+        createdAt: '2026-12-17T10:00:00.000Z',
+      },
+    });
+    expect(await (await send(app, 'GET', '/api/todos')).json()).toMatchObject({
+      todos: [{ id: 'todo-1' }],
+    });
+  });
+
+  test('400s with the validator message', async () => {
+    const { app } = build();
+    const res = await send(app, 'POST', '/api/todos', { text: '  ', tags: [] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'invalid',
+      message: 'Write something for the todo.',
+    });
+  });
+
+  test('400s a body that is not JSON, and a missing body', async () => {
+    const { app } = build();
+    for (const body of ['{nope', undefined]) {
+      const res = await send(app, 'POST', '/api/todos', body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: 'invalid',
+        message: 'Send a JSON object with text and tags.',
+      });
+    }
+  });
+
+  test('accepts the 50th todo and 409s the 51st, adding nothing', async () => {
+    const { app, store } = build();
+    for (let i = 1; i <= LIMITS.maxTodos; i++) {
+      expect((await send(app, 'POST', '/api/todos', { text: `t${i}`, tags: [] })).status).toBe(201);
+    }
+    const res = await send(app, 'POST', '/api/todos', { text: 'one too many', tags: [] });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'full', message: MESSAGES.listFull });
+    expect(store.list()).toHaveLength(LIMITS.maxTodos);
+  });
+
+  test('accepts a body of exactly 4096 bytes and 413s one byte more', async () => {
+    const { app } = build();
+    const pad = (size: number) => {
+      const head = '{"text":"x","tags":[],"pad":"';
+      const tail = '"}';
+      return head + 'p'.repeat(size - head.length - tail.length) + tail;
+    };
+    expect((await send(app, 'POST', '/api/todos', pad(LIMITS.maxBodyBytes))).status).toBe(201);
+    const res = await send(app, 'POST', '/api/todos', pad(LIMITS.maxBodyBytes + 1));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'too large', message: MESSAGES.tooLarge });
+  });
+});
+
+describe('PATCH /api/todos/:id', () => {
+  test('sets done, and the same value again is fine', async () => {
+    const { app } = build();
+    await send(app, 'POST', '/api/todos', { text: 'a', tags: ['x'] });
+    for (const done of [true, true, false]) {
+      const res = await send(app, 'PATCH', '/api/todos/todo-1', { done });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        todo: {
+          id: 'todo-1',
+          text: 'a',
+          tags: ['x'],
+          done,
+          createdAt: '2026-12-17T10:00:00.000Z',
+        },
+      });
+    }
+  });
+
+  test('400s without a boolean done, or a body that is not JSON', async () => {
+    const { app } = build();
+    await send(app, 'POST', '/api/todos', { text: 'a', tags: [] });
+    for (const body of [{ done: 'yes' }, {}, '{nope']) {
+      const res = await send(app, 'PATCH', '/api/todos/todo-1', body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: 'invalid',
+        message: 'Send a JSON object with done set to true or false.',
+      });
+    }
+  });
+
+  test('404s an unknown id', async () => {
+    const { app } = build();
+    const res = await send(app, 'PATCH', '/api/todos/nope', { done: true });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not found', message: MESSAGES.todoNotFound });
+  });
+
+  test('413s a body over 4096 bytes', async () => {
+    const { app } = build();
+    const res = await send(app, 'PATCH', '/api/todos/todo-1', ' '.repeat(LIMITS.maxBodyBytes + 1));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'too large', message: MESSAGES.tooLarge });
+  });
+});
+
+describe('DELETE /api/todos/:id', () => {
+  test('204s with no body for a known id and again for an unknown one', async () => {
+    const { app, store } = build();
+    await send(app, 'POST', '/api/todos', { text: 'a', tags: [] });
+    for (const id of ['todo-1', 'todo-1', 'never-existed']) {
+      const res = await send(app, 'DELETE', `/api/todos/${id}`);
+      expect(res.status).toBe(204);
+      expect(await res.text()).toBe('');
+    }
+    expect(store.list()).toEqual([]);
+  });
+});
+
+describe('createApp default store', () => {
+  test('starts empty and keeps what is added', async () => {
+    const app = createApp({ release: testRelease });
+    await send(app, 'POST', '/api/todos', { text: 'a', tags: [] });
+    const { todos } = (await (await send(app, 'GET', '/api/todos')).json()) as { todos: Todo[] };
+    expect(todos).toHaveLength(1);
+    expect(todos[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
+    const other = createApp({ release: testRelease });
+    expect(await (await send(other, 'GET', '/api/todos')).json()).toEqual({ todos: [] });
+  });
+});
+
+describe('createTodoStore', () => {
+  test('hands out copies, so callers cannot change it', () => {
+    const store = createTodoStore();
+    const added = store.add({ text: 'a', tags: ['x'] });
+    if (!added.ok) throw new Error('should fit');
+    added.todo.tags.push('hacked');
+    store.list()[0]?.tags.push('hacked');
+    expect(store.list()[0]?.tags).toEqual(['x']);
+  });
+
+  test('setDone and remove ignore unknown ids', () => {
+    const store = createTodoStore();
+    expect(store.setDone('nope', true)).toBeUndefined();
+    store.remove('nope');
+    expect(store.list()).toEqual([]);
   });
 });
 
