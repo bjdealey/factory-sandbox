@@ -18,6 +18,8 @@ intended, not a bug.
 **S1. See the list.** As a visitor, I open the page and see every todo, newest first.
 
 - The page heading and the browser tab both read **Tagged Todos**.
+- A line under the heading says: "One list, shared with everyone who has this link. It's
+  emptied on every deploy."
 - Each todo shows its text, a done checkbox and its tags as buttons.
 - With no todos, the page says "No todos yet."
 - If the list can't be loaded, an alert says so and offers a "Try again" button.
@@ -151,8 +153,11 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
 - **End to end (Playwright, `e2e/`):** one spec walks add → tick → filter → delete against a
   running server and deletes every todo it made. It is **not** tagged `@smoke`. The existing
   `@smoke` spec stays side-effect free (it runs against production) and checks the new title.
-- Every change has tests; `pnpm factory:check` passes before a task is done. No coverage
-  number is enforced in V1.
+- Every change has tests; `pnpm factory:check` passes before a task is done.
+- **Coverage:** line coverage of at least 80% over `apps/*/src` and `packages/*/src`, enforced
+  by Vitest's v8 coverage thresholds in `pnpm test` (CI). The first task adds
+  `@vitest/coverage-v8` (dev dependency) and the thresholds. See
+  [CONSTRAINTS.md](../CONSTRAINTS.md).
 
 ## Boundaries
 
