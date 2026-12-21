@@ -82,6 +82,13 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     return c.body(null, 204);
   });
 
+  // Lets Verify's observability check send a test event to Sentry. Off in production.
+  if (release.environment !== 'production') {
+    app.get('/api/debug-sentry', () => {
+      throw new Error('Sentry test event from /api/debug-sentry');
+    });
+  }
+
   app.all('/api/*', (c) =>
     c.json({ error: 'not found', message: MESSAGES.routeNotFound } satisfies ApiError, 404),
   );
