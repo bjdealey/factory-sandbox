@@ -42,6 +42,8 @@ function fillAndSubmit(text: string, tags: string) {
 }
 
 beforeEach(() => {
+  // The page URL outlives a test in jsdom, so each test starts at a plain "/".
+  window.history.replaceState(null, '', '/');
   vi.mocked(reportError).mockClear();
   vi.unstubAllGlobals();
 });
@@ -632,4 +634,127 @@ test('the done count follows every tick, untick, add and delete', async () => {
   await screen.findByText('1 of 3 done');
   fireEvent.click(screen.getByRole('button', { name: 'Delete Two' }));
   await screen.findByText('0 of 2 done');
+});
+
+function setUrl(url: string) {
+  window.history.replaceState(null, '', url);
+}
+
+function pressed(name: string) {
+  return within(filterBar()).getByRole('button', { name }).getAttribute('aria-pressed');
+}
+
+test('choosing a tag sets ?tag= with history.replaceState, keeping the rest of the URL', async () => {
+  setUrl('/?a=1&b=x%20y#top');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  const replace = vi.spyOn(window.history, 'replaceState');
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?a=1&b=x%20y&tag=work');
+  expect(window.location.hash).toBe('#top');
+  expect(replace).toHaveBeenCalled();
+  replace.mockRestore();
+});
+
+test('choosing All, or the chosen tag again, removes tag and nothing else', async () => {
+  setUrl('/?a=1');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?a=1&tag=work');
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'All' }));
+  expect(window.location.search).toBe('?a=1');
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'home' }));
+  expect(window.location.search).toBe('?a=1&tag=home');
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'home' }));
+  expect(window.location.search).toBe('?a=1');
+});
+
+test('choosing the only tag leaves no ? behind when removed', async () => {
+  setUrl('/');
+  fakeServer([todo('a', 'One', ['work'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?tag=work');
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('');
+  expect(window.location.href.endsWith('?')).toBe(false);
+});
+
+test('opening with ?tag= shows only that tag once loaded, with the tag pressed', async () => {
+  setUrl('/?tag=work');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  expect(itemTexts()).toEqual(['One']);
+  expect(pressed('work')).toBe('true');
+  expect(pressed('All')).toBe('false');
+  expect(window.location.search).toBe('?tag=work');
+});
+
+test('a tag that breaks the tag rule is ignored and removed from the URL', async () => {
+  setUrl('/?tag=%3Ci%3E&a=1');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  expect(itemTexts()).toEqual(['One', 'Two']);
+  expect(pressed('All')).toBe('true');
+  expect(window.location.search).toBe('?a=1');
+});
+
+test('a valid tag that no todo has is ignored and removed from the URL', async () => {
+  setUrl('/?tag=gone');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  expect(itemTexts()).toEqual(['One', 'Two']);
+  expect(pressed('All')).toBe('true');
+  expect(window.location.search).toBe('');
+});
+
+test('tag is removed from the URL when its last todo is deleted', async () => {
+  setUrl('/');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?tag=work');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete One' }));
+  await waitFor(() => expect(itemTexts()).toEqual(['Two']));
+  expect(pressed('All')).toBe('true');
+  expect(window.location.search).toBe('');
+});
+
+test('tag is removed from the URL when a todo is added', async () => {
+  setUrl('/');
+  fakeServer([todo('a', 'One', ['work']), todo('b', 'Two', ['home'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?tag=work');
+  fillAndSubmit('Added', 'fresh');
+  await waitFor(() => expect(itemTexts()).toEqual(['Added', 'One', 'Two']));
+  expect(window.location.search).toBe('');
+});
+
+test('a failed first load keeps ?tag= in the URL', async () => {
+  setUrl('/?tag=work');
+  stubFetch(() => json({ error: 'x', message: 'Down' }, 500));
+  render(<App />);
+  await screen.findByRole('alert');
+  expect(window.location.search).toBe('?tag=work');
+});
+
+test('a query key that is not valid percent-encoding is left alone', async () => {
+  setUrl('/?%E0%A4%A=1');
+  fakeServer([todo('a', 'One', ['work'])]);
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?%E0%A4%A=1&tag=work');
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
+  expect(window.location.search).toBe('?%E0%A4%A=1');
 });
