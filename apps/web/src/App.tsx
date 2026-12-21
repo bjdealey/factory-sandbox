@@ -1,10 +1,47 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { normaliseTags, productName, validateNewTodo, type Todo } from '@factory-sandbox/shared';
+import {
+  TAG_PATTERN,
+  normaliseTags,
+  productName,
+  validateNewTodo,
+  type Todo,
+} from '@factory-sandbox/shared';
 import { ApiRequestError, addTodo, deleteTodo, listTodos, setDone } from './api.ts';
 import { reportError, type TodoFeature } from './sentry.ts';
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiRequestError ? error.message : String(error);
+}
+
+function isTagParam(part: string): boolean {
+  const key = part.split('=')[0] ?? '';
+  try {
+    return decodeURIComponent(key.replace(/\+/g, ' ')) === 'tag';
+  } catch {
+    return false;
+  }
+}
+
+/** The tag in the page URL if it follows the tag rule, else null. It is only ever shown as text. */
+function tagFromUrl(): string | null {
+  const value = new URLSearchParams(window.location.search).get('tag');
+  return value !== null && TAG_PATTERN.test(value) ? value : null;
+}
+
+/** Puts `tag` in the URL's query (or removes it), leaving the rest of the URL as it was. */
+function writeTagToUrl(tag: string | null) {
+  const others = window.location.search
+    .replace(/^\?/, '')
+    .split('&')
+    .filter((part) => part !== '' && !isTagParam(part));
+  const parts = tag === null ? others : [...others, `tag=${encodeURIComponent(tag)}`];
+  const search = parts.length === 0 ? '' : `?${parts.join('&')}`;
+  if (search === window.location.search) return;
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${search}${window.location.hash}`,
+  );
 }
 
 export function App() {
@@ -15,8 +52,9 @@ export function App() {
   const [text, setText] = useState('');
   const [tags, setTags] = useState('');
   const [adding, setAdding] = useState(false);
-  // The one tag the list is filtered by, or null for All.
-  const [filterTag, setFilterTag] = useState<string | null>(null);
+  // The one tag the list is filtered by, or null for All. It starts from the page URL and is
+  // checked against the todos once they load; the URL follows it (see the effect below).
+  const [filterTag, setFilterTag] = useState<string | null>(tagFromUrl);
   // Only the newest request may change the list, so a slow old reply can't overwrite a new one.
   const latestLoad = useRef(0);
 
@@ -41,6 +79,10 @@ export function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    writeTagToUrl(filterTag);
+  }, [filterTag]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -148,6 +190,7 @@ export function App() {
                 </button>
               ))}
             </div>
+            <p>{`${todos.filter((todo) => todo.done).length} of ${todos.length} done`}</p>
             <ul aria-label="Todos">
               {shown.map((todo) => (
                 <li key={todo.id}>

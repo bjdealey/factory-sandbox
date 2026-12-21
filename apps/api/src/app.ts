@@ -93,6 +93,8 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     c.json({ error: 'not found', message: MESSAGES.routeNotFound } satisfies ApiError, 404),
   );
 
+  // The page last: the API routes above (and their /api/* 404) must win, or a GET under /api
+  // returns index.html instead of JSON.
   if (webDist) {
     app.use('/*', serveStatic({ root: webDist }));
     app.get('*', serveStatic({ path: `${webDist}/index.html` }));

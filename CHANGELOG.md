@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0] - 2026-12-21
+
+### Added
+
+- Keep the chosen tag filter in the page URL (#43) (#48)
+- Show how many todos are done under the filter bar (#42) (#46)
+
+### Fixed
+
+- SPA catch-all now registered before /api routes: every GET /api/* returns index.html (#53) (#55)
+- Staging web origin serves HTML for /api/* so todos E2E fails (#51) (#56)
+- /api/debug-sentry returns the page, so no Sentry test event (#52) (#54)
+
+### Changed
+
+- register the page's routes before the API's (#50)
+
 ## [0.0.4] - 2026-12-21
 
 ### Changed
