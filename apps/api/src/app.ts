@@ -51,7 +51,14 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     await next();
   });
 
-  app.get('/api/todos', (c) => c.json({ todos: store.list() }));
+  // ?since=<ISO time> lists only the todos added at or after it, for clients that poll.
+  app.get('/api/todos', (c) => {
+    const since = c.req.query('since');
+    const todos = store.list();
+    if (since === undefined) return c.json({ todos });
+    const from = new Date(since).toISOString();
+    return c.json({ todos: todos.filter((todo) => todo.createdAt >= from) });
+  });
 
   app.post('/api/todos', tooLarge, async (c) => {
     const checked = validateNewTodo(await readJson(c.req));
