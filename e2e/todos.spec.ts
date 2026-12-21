@@ -34,9 +34,11 @@ test('add, tick, filter and delete a todo', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Tagged Todos' })).toBeVisible();
 
   async function add(text: string, tags: string[]) {
-    await page.getByRole('textbox', { name: 'Todo' }).fill(text);
-    await page.getByRole('textbox', { name: 'Tags (comma-separated)' }).fill(tags.join(', '));
-    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByRole('textbox', { name: 'Todo', exact: true }).fill(text);
+    await page
+      .getByRole('textbox', { name: 'Tags (comma-separated)', exact: true })
+      .fill(tags.join(', '));
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByRole('list', { name: 'Todos' }).getByText(text)).toBeVisible();
   }
 
