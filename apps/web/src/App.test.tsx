@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MESSAGES, productName, type Todo } from '@factory-sandbox/shared';
 import { App } from './App.tsx';
@@ -136,8 +137,7 @@ test('pressing Enter in the form submits it', async () => {
   render(<App />);
   await screen.findByText('No todos yet.');
   const input = screen.getByRole('textbox', { name: 'Todo' });
-  fireEvent.change(input, { target: { value: 'Hi' } });
-  fireEvent.submit(input.closest('form') as HTMLFormElement);
+  await userEvent.type(input, 'Hi{Enter}');
   await waitFor(() => expect(posts(fetchStub)).toHaveLength(1));
 });
 
