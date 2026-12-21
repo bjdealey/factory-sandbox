@@ -327,3 +327,34 @@ describe('release()', () => {
     expect(release(railway, info)).toMatchObject({ sha: 'railway1', environment: 'staging' });
   });
 });
+
+describe('with the built page (webDist), as deployed', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'web-dist-'));
+  writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Tagged Todos</title>');
+  const built = () => createApp({ release: release(), webDist: dist });
+
+  test('GET /api/todos answers JSON, not the page', async () => {
+    const res = await built().request('/api/todos');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ todos: [] });
+  });
+
+  test('an unknown /api path is a JSON 404, not the page', async () => {
+    const res = await built().request('/api/nope');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not found', message: MESSAGES.routeNotFound });
+  });
+
+  test('/healthz stays JSON, and other paths get the page', async () => {
+    const app = built();
+    const health = await app.request('/healthz');
+    expect(health.headers.get('content-type')).toContain('application/json');
+    for (const path of ['/', '/some/client/route']) {
+      const page = await app.request(path);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-type')).toContain('text/html');
+      expect(await page.text()).toContain('Tagged Todos');
+    }
+  });
+});

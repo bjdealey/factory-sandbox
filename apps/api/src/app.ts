@@ -40,12 +40,6 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     return c.json({ status: 'ok', sha: release.sha, version: release.version });
   });
 
-  // The page first: most requests are for it.
-  if (webDist) {
-    app.use('/*', serveStatic({ root: webDist }));
-    app.get('*', serveStatic({ path: `${webDist}/index.html` }));
-  }
-
   const tooLarge = bodyLimit({
     maxSize: LIMITS.maxBodyBytes,
     onError: (c) =>
@@ -98,6 +92,13 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
   app.all('/api/*', (c) =>
     c.json({ error: 'not found', message: MESSAGES.routeNotFound } satisfies ApiError, 404),
   );
+
+  // The page goes last: its catch-all would otherwise answer GET /api/* with index.html. Every
+  // /api path is handled above (the /api/* 404 included), so only other paths reach it.
+  if (webDist) {
+    app.use('/*', serveStatic({ root: webDist }));
+    app.get('*', serveStatic({ path: `${webDist}/index.html` }));
+  }
 
   app.onError((error, c) => {
     onError?.(error);
