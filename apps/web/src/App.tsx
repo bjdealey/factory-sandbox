@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { normaliseTags, productName, validateNewTodo, type Todo } from '@factory-sandbox/shared';
 import { ApiRequestError, addTodo, deleteTodo, listTodos, setDone } from './api.ts';
+import { reportError, type TodoFeature } from './sentry.ts';
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiRequestError ? error.message : String(error);
@@ -31,6 +32,7 @@ export function App() {
       );
       setLoadError(null);
     } catch (error) {
+      reportError(error, 'todos.list');
       if (id !== latestLoad.current) return;
       setLoadError(errorMessage(error));
     }
@@ -57,6 +59,7 @@ export function App() {
       setText('');
       setTags('');
     } catch (error) {
+      reportError(error, 'todos.add');
       setFormError(errorMessage(error));
     }
     await load();
@@ -67,6 +70,7 @@ export function App() {
   // reloads, so the page shows what the server holds. Only a tick may hide a 404 (the todo was
   // deleted by someone else); a delete's 404 means a missing route, which the visitor must see.
   async function change(
+    feature: TodoFeature,
     action: () => Promise<unknown>,
     options: { ignoreNotFound?: boolean } = {},
   ) {
@@ -76,7 +80,10 @@ export function App() {
     } catch (error) {
       const hidden =
         options.ignoreNotFound === true && error instanceof ApiRequestError && error.status === 404;
-      if (!hidden) setFormError(errorMessage(error));
+      if (!hidden) {
+        reportError(error, feature);
+        setFormError(errorMessage(error));
+      }
     }
     await load();
   }
@@ -149,7 +156,9 @@ export function App() {
                     aria-label={`Mark ${todo.text} done`}
                     checked={todo.done}
                     onChange={() =>
-                      void change(() => setDone(todo.id, !todo.done), { ignoreNotFound: true })
+                      void change('todos.tick', () => setDone(todo.id, !todo.done), {
+                        ignoreNotFound: true,
+                      })
                     }
                   />{' '}
                   {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}{' '}
@@ -166,7 +175,7 @@ export function App() {
                   <button
                     type="button"
                     aria-label={`Delete ${todo.text}`}
-                    onClick={() => void change(() => deleteTodo(todo.id))}
+                    onClick={() => void change('todos.delete', () => deleteTodo(todo.id))}
                   >
                     Delete
                   </button>

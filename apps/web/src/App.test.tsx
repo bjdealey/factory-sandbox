@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MESSAGES, productName, type Todo } from '@factory-sandbox/shared';
 import { App } from './App.tsx';
+import { reportError } from './sentry.ts';
+
+vi.mock('./sentry.ts', () => ({ reportError: vi.fn() }));
 
 function todo(id: string, text: string, tags: string[] = [], done = false): Todo {
   return { id, text, tags, done, createdAt: '2026-12-17T10:00:00.000Z' };
@@ -39,6 +42,7 @@ function fillAndSubmit(text: string, tags: string) {
 }
 
 beforeEach(() => {
+  vi.mocked(reportError).mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -532,4 +536,49 @@ test('tags and text with markup are plain button and label text', async () => {
   expect(screen.getByRole('button', { name: 'Delete <b>x</b>' })).toBeTruthy();
   expect(within(filterBar()).getByRole('button', { name: '<i>' })).toBeTruthy();
   expect(container.querySelector('b, i')).toBeNull();
+});
+
+const serverError = () => json({ error: 'internal error', message: MESSAGES.internal }, 500);
+
+test('a failing list load is reported to Sentry as todos.list', async () => {
+  stubFetch(serverError);
+  render(<App />);
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(reportError).toHaveBeenCalledTimes(1);
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }), 'todos.list');
+});
+
+test('a failing add is reported to Sentry as todos.add', async () => {
+  stubFetch((_url, init) => (init?.method === 'POST' ? serverError() : json({ todos: [] })));
+  render(<App />);
+  await screen.findByText('No todos yet.');
+  fillAndSubmit('New', '');
+  await screen.findByRole('alert');
+  expect(reportError).toHaveBeenCalledTimes(1);
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }), 'todos.add');
+});
+
+test('a failing tick is reported as todos.tick and a failing delete as todos.delete', async () => {
+  stubFetch((_url, init) => {
+    if (init?.method === 'PATCH') return serverError();
+    if (init?.method === 'DELETE') throw new TypeError('Failed to fetch');
+    return json({ todos: [todo('a', 'Old')] });
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Mark Old done' }));
+  await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.anything(), 'todos.tick'));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Old' }));
+  await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.anything(), 'todos.delete'));
+});
+
+test('a tick on a todo someone else deleted is not reported', async () => {
+  stubFetch((_url, init) =>
+    init?.method === 'PATCH'
+      ? json({ error: 'not found', message: MESSAGES.todoNotFound }, 404)
+      : json({ todos: [todo('a', 'Old')] }),
+  );
+  render(<App />);
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Mark Old done' }));
+  await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(1));
+  expect(reportError).not.toHaveBeenCalled();
 });
