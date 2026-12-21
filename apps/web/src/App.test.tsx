@@ -582,3 +582,54 @@ test('a tick on a todo someone else deleted is not reported', async () => {
   await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(1));
   expect(reportError).not.toHaveBeenCalled();
 });
+
+test('the done count reads 0 of 3 done when nothing is done', async () => {
+  fakeServer([todo('a', 'One'), todo('b', 'Two'), todo('c', 'Three')]);
+  render(<App />);
+  expect(await screen.findByText('0 of 3 done')).toBeTruthy();
+});
+
+test('the done count reads 1 of 3 done when some are done, below the filter bar', async () => {
+  fakeServer([todo('a', 'One', [], true), todo('b', 'Two'), todo('c', 'Three')]);
+  render(<App />);
+  const line = await screen.findByText('1 of 3 done');
+  expect(filterBar().compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('the done count reads 2 of 2 done when all are done', async () => {
+  fakeServer([todo('a', 'One', [], true), todo('b', 'Two', [], true)]);
+  render(<App />);
+  expect(await screen.findByText('2 of 2 done')).toBeTruthy();
+});
+
+test('choosing a tag leaves the done count unchanged', async () => {
+  fakeServer([todo('a', 'One', ['work'], true), todo('b', 'Two', ['home']), todo('c', 'Three')]);
+  render(<App />);
+  await screen.findByText('1 of 3 done');
+  fireEvent.click(within(filterBar()).getByRole('button', { name: 'home' }));
+  expect(itemTexts()).toEqual(['Two']);
+  expect(screen.getByText('1 of 3 done')).toBeTruthy();
+});
+
+test('the done count is not shown with no todos', async () => {
+  fakeServer([]);
+  render(<App />);
+  await screen.findByText('No todos yet.');
+  expect(screen.queryByText(/ done$/)).toBeNull();
+});
+
+test('the done count follows every tick, untick, add and delete', async () => {
+  fakeServer([todo('a', 'One'), todo('b', 'Two')]);
+  render(<App />);
+  await screen.findByText('0 of 2 done');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mark One done' }));
+  await screen.findByText('1 of 2 done');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mark One done' }));
+  await screen.findByText('0 of 2 done');
+  fillAndSubmit('Added', 'fresh');
+  await screen.findByText('0 of 3 done');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mark Two done' }));
+  await screen.findByText('1 of 3 done');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Two' }));
+  await screen.findByText('0 of 2 done');
+});

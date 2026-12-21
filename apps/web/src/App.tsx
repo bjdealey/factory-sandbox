@@ -148,6 +148,7 @@ export function App() {
                 </button>
               ))}
             </div>
+            <p>{`${todos.filter((todo) => todo.done).length} of ${todos.length} done`}</p>
             <ul aria-label="Todos">
               {shown.map((todo) => (
                 <li key={todo.id}>
