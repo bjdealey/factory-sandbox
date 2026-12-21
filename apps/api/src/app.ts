@@ -40,6 +40,12 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     return c.json({ status: 'ok', sha: release.sha, version: release.version });
   });
 
+  // The page first: most requests are for it.
+  if (webDist) {
+    app.use('/*', serveStatic({ root: webDist }));
+    app.get('*', serveStatic({ path: `${webDist}/index.html` }));
+  }
+
   const tooLarge = bodyLimit({
     maxSize: LIMITS.maxBodyBytes,
     onError: (c) =>
@@ -92,11 +98,6 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
   app.all('/api/*', (c) =>
     c.json({ error: 'not found', message: MESSAGES.routeNotFound } satisfies ApiError, 404),
   );
-
-  if (webDist) {
-    app.use('/*', serveStatic({ root: webDist }));
-    app.get('*', serveStatic({ path: `${webDist}/index.html` }));
-  }
 
   app.onError((error, c) => {
     onError?.(error);
