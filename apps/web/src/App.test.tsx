@@ -374,6 +374,20 @@ test('a failed delete shows the network message and still reloads', async () => 
   expect(await screen.findByText('Fresh')).toBeTruthy();
 });
 
+test('a delete that gets a 404 shows the route message in the alert and still reloads', async () => {
+  let loads = 0;
+  stubFetch((_url, init) => {
+    if (init?.method === 'DELETE')
+      return json({ error: 'not found', message: MESSAGES.routeNotFound }, 404);
+    loads += 1;
+    return json({ todos: [todo('a', loads === 1 ? 'Old' : 'Fresh')] });
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete Old' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(MESSAGES.routeNotFound);
+  expect(await screen.findByText('Fresh')).toBeTruthy();
+});
+
 test('the filter bar holds All and each tag in use once, alphabetically', async () => {
   fakeServer([todo('a', 'One', ['work', 'home']), todo('b', 'Two', ['home', 'alpha'])]);
   render(<App />);

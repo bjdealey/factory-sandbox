@@ -64,15 +64,19 @@ export function App() {
   }
 
   // Ticking and deleting are retry-safe, so they need no in-flight guard. Either way the list
-  // reloads, so the page shows what the server holds; a tick on a deleted todo (404) is silent.
-  async function change(action: () => Promise<unknown>) {
+  // reloads, so the page shows what the server holds. Only a tick may hide a 404 (the todo was
+  // deleted by someone else); a delete's 404 means a missing route, which the visitor must see.
+  async function change(
+    action: () => Promise<unknown>,
+    options: { ignoreNotFound?: boolean } = {},
+  ) {
     setFormError(null);
     try {
       await action();
     } catch (error) {
-      if (!(error instanceof ApiRequestError && error.status === 404)) {
-        setFormError(errorMessage(error));
-      }
+      const hidden =
+        options.ignoreNotFound === true && error instanceof ApiRequestError && error.status === 404;
+      if (!hidden) setFormError(errorMessage(error));
     }
     await load();
   }
@@ -144,7 +148,9 @@ export function App() {
                     type="checkbox"
                     aria-label={`Mark ${todo.text} done`}
                     checked={todo.done}
-                    onChange={() => void change(() => setDone(todo.id, !todo.done))}
+                    onChange={() =>
+                      void change(() => setDone(todo.id, !todo.done), { ignoreNotFound: true })
+                    }
                   />{' '}
                   {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}{' '}
                   {todo.tags.map((tag) => (
