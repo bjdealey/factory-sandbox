@@ -1,0 +1,91 @@
+name: sentry-staging
+
+# Staging deploys develop through Railway's GitHub trigger, and release.yml runs only for main, so
+# nothing else records a Sentry release for a develop commit. This does: for each push to develop
+# it creates the Sentry release named for the commit SHA, uploads that build's source maps to it
+# and marks it deployed to staging, so staging stack traces are readable.
+#
+# Railway builds the app itself and sets RAILWAY_GIT_COMMIT_SHA, which scripts/release.ts reads as
+# the bundle's release (and Sentry.init as its `release`). Setting the same variables here makes
+# this build the same bundle, so the debug IDs of the uploaded source maps match Railway's.
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: sentry-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sentry-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Holds SENTRY_AUTH_TOKEN for staging. The token is read from the environment by sentry-cli
+    # and never printed. The environment's branch policy must allow develop.
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      SHA: ${{ github.sha }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Check Sentry is set up
+        id: setup
+        run: |
+          if ! node -e 'process.exit(JSON.parse(require("fs").readFileSync("sentry.config.json", "utf8")).dsn ? 0 : 1)'; then
+            echo "sentry=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::sentry.config.json has no DSN yet, so this commit isn't recorded in Sentry."
+            exit 0
+          fi
+          echo "sentry=true" >> "$GITHUB_OUTPUT"
+          missing=()
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing+=('the SENTRY_AUTH_TOKEN secret in the staging environment')
+          [ -n "$SENTRY_ORG" ] || missing+=('the SENTRY_ORG repo variable')
+          [ -n "$SENTRY_PROJECT" ] || missing+=('the SENTRY_PROJECT repo variable')
+          if [ ${#missing[@]} -gt 0 ]; then
+            for m in "${missing[@]}"; do echo "::error::The staging Sentry release needs $m."; done
+            exit 1
+          fi
+
+      - if: steps.setup.outputs.sentry == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        if: steps.setup.outputs.sentry == 'true'
+        env:
+          RAILWAY_GIT_COMMIT_SHA: ${{ github.sha }}
+          RAILWAY_ENVIRONMENT_NAME: staging
+        run: pnpm build
+
+      - name: Create the Sentry release and upload source maps
+        if: steps.setup.outputs.sentry == 'true'
+        working-directory: apps/web
+        run: |
+          pnpm exec sentry-cli release view "$SHA" > /dev/null 2>&1 || pnpm exec sentry-cli release create "$SHA"
+          pnpm exec sentry-cli sourcemap upload dist --release "$SHA"
+          pnpm exec sentry-cli release finalize "$SHA"
+
+      - name: Record the deploy in Sentry
+        if: steps.setup.outputs.sentry == 'true'
+        working-directory: apps/web
+        run: |
+          url=()
+          [ -z "$STAGING_URL" ] || url=(--url "$STAGING_URL")
+          pnpm exec sentry-cli release deploy "$SHA" staging "${url[@]}"

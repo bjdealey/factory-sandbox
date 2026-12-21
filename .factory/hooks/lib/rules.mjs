@@ -68,6 +68,8 @@ const MSG = {
   /** @param {string} verb */
   railwayEnv: (verb) =>
     `railway ${verb} without an explicit non-production environment can touch production — add -e staging.`,
+  railwayConfig:
+    "railway config changes a Railway environment's settings: give -e staging. Applying it to production is the owner's setup step — say what's needed and stop.",
   railwayDelete:
     "deleting Railway projects or production environments is yours to do — say what's needed and stop.",
   railwayMcp:
@@ -230,7 +232,9 @@ export function isSecretPath(path) {
   if (/^credentials[^/]*\.json$/.test(base) || base === '.credentials.json') return true;
   if (/(^|\/)\.config\/gh\/hosts\.yml$/.test(norm) || /(^|\/)github cli\/hosts\.yml$/.test(norm))
     return true;
-  if (/(^|\/)\.railway\/./.test(norm)) return true;
+  // The Railway CLI's own files (its sign-in is ~/.railway/config.json), but not a product's
+  // committed IaC, `.railway/railway.ts`.
+  if (/(^|\/)\.railway\/./.test(norm) && !/(^|\/)\.railway\/[^/]+\.ts$/.test(norm)) return true;
   if (/(^|\/)\.ssh\/id_[^/]+$/.test(norm) && !base.endsWith('.pub')) return true;
   return /^\/proc\/[^/]+\/environ$/.test(norm);
 }
@@ -282,6 +286,33 @@ function pathCandidates(text) {
 
 /** @param {string} code */
 const pathsIn = (code) => code.split(/[\s'"`(),;{}[\]<>|&+]+/).filter(Boolean);
+
+/** A string literal in inline code. */
+const STRING = /(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1/g;
+/** A property access such as `.key` in `i.key`, `a?.pem` or `JSON.parse(s).env`. */
+const PROPERTY = /(?<=[\w$)\]])\??\.[A-Za-z_$][\w$]*/g;
+
+/**
+ * D8: the words in inline interpreter code (`node -e`, `python -c`) that may be file names. Text
+ * in quotes counts in full. Outside quotes a property access is code, not a file name, so `i.key`
+ * is dropped while `./.env` still counts. If a quote is left open (an apostrophe in a comment, say),
+ * which parts are quoted is unclear, so every word counts.
+ * @param {string} code
+ */
+function codePathsIn(code) {
+  /** @type {string[]} */
+  const quoted = [];
+  let bare = '';
+  let at = 0;
+  for (const m of code.matchAll(STRING)) {
+    bare += ` ${code.slice(at, m.index)}`;
+    quoted.push(m[0]);
+    at = (m.index ?? 0) + m[0].length;
+  }
+  bare += ` ${code.slice(at)}`;
+  if (/["'`]/.test(bare)) return pathsIn(code);
+  return [...pathsIn(bare.replace(PROPERTY, '')), ...quoted.flatMap(pathsIn)];
+}
 
 /**
  * @param {string} path
@@ -882,10 +913,19 @@ function checkRailway(cmd) {
   ) {
     return deny('D5', MSG.railwayDelete);
   }
-  if (!RAILWAY_ENV_VERBS.has(sub)) return ALLOW;
+  // `railway config apply` writes a service's settings (start command, pre-deploy, source) to an
+  // environment, and `config migrate cutover` / `undo` switch its config file path; with no -e
+  // they act on the linked environment, which may be production. Plan, pull and the like only
+  // read, and partial release / transfer change only ownership records.
+  const configWrite =
+    sub === 'config' &&
+    (pos[1]?.text === 'apply' ||
+      (pos[1]?.text === 'migrate' &&
+        pos.slice(2).some((w) => w.text === 'cutover' || w.text === 'undo')));
+  if (!configWrite && !RAILWAY_ENV_VERBS.has(sub)) return ALLOW;
   const env = optionWord(cmd, ['-e', '--environment']);
   if (!env || !env.text || env.dynamic || /prod/i.test(env.text))
-    return deny('D5', MSG.railwayEnv(sub));
+    return deny('D5', configWrite ? MSG.railwayConfig : MSG.railwayEnv(sub));
   return ALLOW;
 }
 
@@ -1017,7 +1057,7 @@ function checkSecrets(cmd, a, prog) {
   }
   const code = inlineCode(a, prog);
   if (code !== null)
-    for (const p of pathsIn(code)) if (isSecretPath(p)) return deny('D8', MSG.secretFile(p));
+    for (const p of codePathsIn(code)) if (isSecretPath(p)) return deny('D8', MSG.secretFile(p));
   return ALLOW;
 }
 
