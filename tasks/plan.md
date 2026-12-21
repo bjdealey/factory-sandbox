@@ -119,3 +119,17 @@ first, then the page in two slices, then the end-to-end proof, tab title and cov
   CI's `test` script. Root and `e2e/` files are given the `web` area, since they test the page.
 - **Four issues, not three:** the five-file limit splits the page into two slices; SPEC success
   criterion 6 allows three or four.
+
+## V1.1
+
+Spec delta: [spec/SPEC-v1.1.md](../spec/SPEC-v1.1.md). Three issues, in two waves:
+
+| Issue | Key                  | Story                          | Risk   | Depends on |
+| ----- | -------------------- | ------------------------------ | ------ | ---------- |
+| #42   | `page-done-count`    | S6, see how many are done      | low    |            |
+| #43   | `page-filter-in-url` | S7, keep the filter in the URL | low    | #42        |
+| #44   | `api-starter-todos`  | S8, starter todos              | medium |            |
+
+- **#43 waits for #42** because both change `App.tsx` and its tests: run side by side, they would
+  conflict.
+- **#44 is the only API change**, so it runs alongside #42 in the first wave.
