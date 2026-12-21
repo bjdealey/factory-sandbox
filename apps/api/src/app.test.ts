@@ -182,6 +182,19 @@ describe('GET /api/todos', () => {
     const { todos } = (await (await send(app, 'GET', '/api/todos')).json()) as { todos: Todo[] };
     expect(todos.map((t) => t.text)).toEqual(['third', 'second', 'first']);
   });
+
+  test('with ?since, lists only the todos added at or after that time', async () => {
+    const times = ['2026-12-01T10:00:00.000Z', '2026-12-02T10:00:00.000Z'];
+    const store = createTodoStore({ now: () => new Date(times.shift() ?? '') });
+    const { app } = build({ store });
+    for (const text of ['older', 'newer']) {
+      await send(app, 'POST', '/api/todos', { text, tags: [] });
+    }
+    const res = await send(app, 'GET', '/api/todos?since=2026-12-02T00:00:00Z');
+    expect(res.status).toBe(200);
+    const { todos } = (await res.json()) as { todos: Todo[] };
+    expect(todos.map((t) => t.text)).toEqual(['newer']);
+  });
 });
 
 describe('POST /api/todos', () => {
