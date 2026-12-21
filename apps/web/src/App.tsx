@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { normaliseTags, productName, validateNewTodo, type Todo } from '@factory-sandbox/shared';
-import { ApiRequestError, addTodo, listTodos } from './api.ts';
+import { ApiRequestError, addTodo, deleteTodo, listTodos, setDone } from './api.ts';
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiRequestError ? error.message : String(error);
@@ -14,6 +14,8 @@ export function App() {
   const [text, setText] = useState('');
   const [tags, setTags] = useState('');
   const [adding, setAdding] = useState(false);
+  // The one tag the list is filtered by, or null for All.
+  const [filterTag, setFilterTag] = useState<string | null>(null);
   // Only the newest request may change the list, so a slow old reply can't overwrite a new one.
   const latestLoad = useRef(0);
 
@@ -23,6 +25,10 @@ export function App() {
       const loaded = await listTodos();
       if (id !== latestLoad.current) return;
       setTodos(loaded);
+      // A filter nobody matches any more would show an empty list, so it goes back to All.
+      setFilterTag((chosen) =>
+        chosen !== null && loaded.some((todo) => todo.tags.includes(chosen)) ? chosen : null,
+      );
       setLoadError(null);
     } catch (error) {
       if (id !== latestLoad.current) return;
@@ -47,6 +53,7 @@ export function App() {
     try {
       await addTodo(checked.value);
       setFormError(null);
+      setFilterTag(null);
       setText('');
       setTags('');
     } catch (error) {
@@ -55,6 +62,27 @@ export function App() {
     await load();
     setAdding(false);
   }
+
+  // Ticking and deleting are retry-safe, so they need no in-flight guard. Either way the list
+  // reloads, so the page shows what the server holds; a tick on a deleted todo (404) is silent.
+  async function change(action: () => Promise<unknown>) {
+    setFormError(null);
+    try {
+      await action();
+    } catch (error) {
+      if (!(error instanceof ApiRequestError && error.status === 404)) {
+        setFormError(errorMessage(error));
+      }
+    }
+    await load();
+  }
+
+  function toggleFilter(tag: string) {
+    setFilterTag((chosen) => (chosen === tag ? null : tag));
+  }
+
+  const tagsInUse = [...new Set((todos ?? []).flatMap((todo) => todo.tags))].sort();
+  const shown = (todos ?? []).filter((todo) => filterTag === null || todo.tags.includes(filterTag));
 
   return (
     <main>
@@ -89,16 +117,57 @@ export function App() {
         (todos.length === 0 ? (
           <p>No todos yet.</p>
         ) : (
-          <ul aria-label="Todos">
-            {todos.map((todo) => (
-              <li key={todo.id}>
-                {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}{' '}
-                {todo.tags.map((tag) => (
-                  <span key={tag}>{tag} </span>
-                ))}
-              </li>
-            ))}
-          </ul>
+          <>
+            <div role="group" aria-label="Filter by tag">
+              <button
+                type="button"
+                aria-pressed={filterTag === null}
+                onClick={() => setFilterTag(null)}
+              >
+                All
+              </button>
+              {tagsInUse.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={filterTag === tag}
+                  onClick={() => toggleFilter(tag)}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+            <ul aria-label="Todos">
+              {shown.map((todo) => (
+                <li key={todo.id}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Mark ${todo.text} done`}
+                    checked={todo.done}
+                    onChange={() => void change(() => setDone(todo.id, !todo.done))}
+                  />{' '}
+                  {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}{' '}
+                  {todo.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={filterTag === tag}
+                      onClick={() => toggleFilter(tag)}
+                    >
+                      {tag}
+                    </button>
+                  ))}{' '}
+                  <button
+                    type="button"
+                    aria-label={`Delete ${todo.text}`}
+                    onClick={() => void change(() => deleteTodo(todo.id))}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         ))}
     </main>
   );
