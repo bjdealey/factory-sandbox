@@ -124,11 +124,11 @@ first, then the page in two slices, then the end-to-end proof, tab title and cov
 
 Spec delta: [spec/SPEC-v1.1.md](../spec/SPEC-v1.1.md). Three issues, in two waves:
 
-| Issue | Key | Story | Risk | Depends on |
-| --- | --- | --- | --- | --- |
-| #42 | `page-done-count` | S6, see how many are done | low | |
-| #43 | `page-filter-in-url` | S7, keep the filter in the URL | low | #42 |
-| #44 | `api-starter-todos` | S8, starter todos | medium | |
+| Issue | Key                  | Story                          | Risk   | Depends on |
+| ----- | -------------------- | ------------------------------ | ------ | ---------- |
+| #42   | `page-done-count`    | S6, see how many are done      | low    |            |
+| #43   | `page-filter-in-url` | S7, keep the filter in the URL | low    | #42        |
+| #44   | `api-starter-todos`  | S8, starter todos              | medium |            |
 
 - **#43 waits for #42** because both change `App.tsx` and its tests: run side by side, they would
   conflict.
