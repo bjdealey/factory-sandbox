@@ -1,4 +1,10 @@
-import { MESSAGES, type ApiError, type NewTodo, type Todo } from '@factory-sandbox/shared';
+import {
+  MESSAGES,
+  type ApiError,
+  type DonePatch,
+  type NewTodo,
+  type Todo,
+} from '@factory-sandbox/shared';
 
 const API_ERRORS: readonly string[] = [
   'invalid',
@@ -71,4 +77,20 @@ export async function addTodo(input: NewTodo): Promise<Todo> {
   const todo = (body as { todo?: unknown } | undefined)?.todo;
   if (typeof todo !== 'object' || todo === null) throw malformed(201);
   return todo as Todo;
+}
+
+export async function setDone(id: string, done: boolean): Promise<Todo> {
+  const body = await request(`/api/todos/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ done } satisfies DonePatch),
+  });
+  const todo = (body as { todo?: unknown } | undefined)?.todo;
+  if (typeof todo !== 'object' || todo === null) throw malformed(200);
+  return todo as Todo;
+}
+
+/** A todo that is already gone is a success: the API answers 204 either way. */
+export async function deleteTodo(id: string): Promise<void> {
+  await request(`/api/todos/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

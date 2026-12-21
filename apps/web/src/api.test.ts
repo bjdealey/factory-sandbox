@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { MESSAGES, type Todo } from '@factory-sandbox/shared';
-import { ApiRequestError, addTodo, listTodos } from './api.ts';
+import { ApiRequestError, addTodo, deleteTodo, listTodos, setDone } from './api.ts';
 
 const todo: Todo = {
   id: 'a',
@@ -53,6 +53,62 @@ test('addTodo posts the todo as JSON and returns the stored one', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'Buy milk', tags: ['home'] }),
   });
+});
+
+test('setDone patches the todo with the done flag and returns the stored one', async () => {
+  const fetchStub = stubFetch(json({ todo: { ...todo, done: true } }));
+  expect(await setDone('a b', true)).toEqual({ ...todo, done: true });
+  expect(fetchStub).toHaveBeenCalledWith('/api/todos/a%20b', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ done: true }),
+  });
+});
+
+test('setDone throws the body error and message on a 404', async () => {
+  stubFetch(json({ error: 'not found', message: MESSAGES.todoNotFound }, 404));
+  const error = await caught(setDone('a', true));
+  expect(error.status).toBe(404);
+  expect(error.code).toBe('not found');
+  expect(error.message).toBe(MESSAGES.todoNotFound);
+});
+
+test('setDone with a 2xx body of the wrong shape gives internal error', async () => {
+  stubFetch(json({ nope: true }));
+  const error = await caught(setDone('a', false));
+  expect(error.status).toBe(200);
+  expect(error.code).toBe('internal error');
+  expect(error.message).toBe(MESSAGES.internal);
+});
+
+test('setDone with a network failure gives the network message', async () => {
+  stubFetch(new TypeError('Failed to fetch'));
+  const error = await caught(setDone('a', true));
+  expect(error.status).toBe(0);
+  expect(error.code).toBe('network');
+  expect(error.message).toBe(MESSAGES.network);
+});
+
+test('deleteTodo sends DELETE and accepts the empty 204', async () => {
+  const fetchStub = stubFetch(new Response(null, { status: 204 }));
+  await expect(deleteTodo('a/b')).resolves.toBeUndefined();
+  expect(fetchStub).toHaveBeenCalledWith('/api/todos/a%2Fb', { method: 'DELETE' });
+});
+
+test('deleteTodo throws the body error and message on a failure', async () => {
+  stubFetch(json({ error: 'internal error', message: MESSAGES.internal }, 500));
+  const error = await caught(deleteTodo('a'));
+  expect(error.status).toBe(500);
+  expect(error.code).toBe('internal error');
+  expect(error.message).toBe(MESSAGES.internal);
+});
+
+test('deleteTodo with a network failure gives the network message', async () => {
+  stubFetch(new TypeError('Failed to fetch'));
+  const error = await caught(deleteTodo('a'));
+  expect(error.status).toBe(0);
+  expect(error.code).toBe('network');
+  expect(error.message).toBe(MESSAGES.network);
 });
 
 test('a non-2xx response throws the body error and message', async () => {
