@@ -1,6 +1,6 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { release } from '../../../scripts/release.ts';
@@ -120,6 +120,48 @@ describe('GET /api/debug-sentry', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'not found', message: MESSAGES.routeNotFound });
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe('with the built page served', () => {
+  /** An app serving a throwaway page, as it does on Railway. */
+  function buildWithPage(options: { onError?: (error: unknown) => void; environment?: string }) {
+    const dir = mkdtempSync(join(tmpdir(), 'web-dist-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>the page</title>');
+    return createApp({
+      release: { ...testRelease, environment: options.environment ?? 'test' },
+      webDist: relative(process.cwd(), dir),
+      onError: options.onError,
+    });
+  }
+
+  test('GET /api/todos is JSON, not the page', async () => {
+    const res = await buildWithPage({}).request('/api/todos');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ todos: [] });
+  });
+
+  test('GET /api/debug-sentry reaches the throwing handler: a JSON 500, not the page', async () => {
+    const seen: unknown[] = [];
+    const res = await buildWithPage({ onError: (e) => seen.push(e) }).request('/api/debug-sentry');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ error: 'internal error', message: MESSAGES.internal });
+    expect(seen).toHaveLength(1);
+  });
+
+  test('an unknown /api path is a JSON 404, not the page', async () => {
+    const res = await buildWithPage({}).request('/api/nope');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('application/json');
+  });
+
+  test('any other path still gets the page', async () => {
+    const res = await buildWithPage({}).request('/some/client/route');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(await res.text()).toContain('the page');
   });
 });
 
