@@ -155,6 +155,7 @@ describe('with the built page served', () => {
     const res = await buildWithPage({}).request('/api/nope');
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ error: 'not found', message: MESSAGES.routeNotFound });
   });
 
   test('any other path still gets the page', async () => {
