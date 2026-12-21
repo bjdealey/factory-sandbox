@@ -97,6 +97,32 @@ describe('/api', () => {
   });
 });
 
+describe('GET /api/debug-sentry', () => {
+  test('throws a fixed test error to onError and answers the normal 500 JSON', async () => {
+    const seen: unknown[] = [];
+    const { app } = build({ onError: (e) => seen.push(e) });
+    const res = await app.request('/api/debug-sentry');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({ error: 'internal error', message: MESSAGES.internal });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBeInstanceOf(Error);
+    expect((seen[0] as Error).message).toBe('Sentry test event from /api/debug-sentry');
+  });
+
+  test('is off in production: a plain 404 and nothing reported', async () => {
+    const seen: unknown[] = [];
+    const app = createApp({
+      release: { ...testRelease, environment: 'production' },
+      onError: (e) => seen.push(e),
+    });
+    const res = await app.request('/api/debug-sentry');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not found', message: MESSAGES.routeNotFound });
+    expect(seen).toHaveLength(0);
+  });
+});
+
 describe('GET /api/todos', () => {
   test('is empty at first', async () => {
     const { app } = build();
