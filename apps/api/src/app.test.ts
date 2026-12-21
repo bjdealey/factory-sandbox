@@ -2,11 +2,17 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { release } from '../../../scripts/release.ts';
 import { LIMITS, MESSAGES, type Todo } from '@factory-sandbox/shared';
 import { createApp } from './app.ts';
-import { createTodoStore, type TodoStore } from './todos.ts';
+import {
+  createTodoStore,
+  loadStarterTodos,
+  STARTER_URL,
+  STARTER_MAX,
+  type TodoStore,
+} from './todos.ts';
 
 describe('/healthz', () => {
   test('reports the release it runs, and is never cached', async () => {
@@ -325,5 +331,82 @@ describe('release()', () => {
   test('prefers Railway’s commit on GitHub-triggered deploys, even if build-info.json exists', () => {
     writeFileSync(info, JSON.stringify({ sha: 'stale', environment: 'production' }));
     expect(release(railway, info)).toMatchObject({ sha: 'railway1', environment: 'staging' });
+  });
+});
+
+describe('starter todos', () => {
+  const reply = (body: unknown, init?: ResponseInit) =>
+    vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(typeof body === 'string' ? body : JSON.stringify(body), init),
+    );
+
+  test('fetches the starter list from its URL', async () => {
+    const fetchStub = reply([]);
+    await loadStarterTodos(createTodoStore(), { fetch: fetchStub });
+    expect(STARTER_URL).toBe('https://todos.invalid/starter.json');
+    expect(fetchStub.mock.calls[0]?.[0]).toBe(STARTER_URL);
+  });
+
+  test('puts the starter todos in GET /api/todos right after startup', async () => {
+    const { app, store } = build();
+    await loadStarterTodos(store, {
+      fetch: reply([
+        { text: '  Buy milk ', tags: ['Home', 'home'] },
+        { text: 'Ship it', tags: [] },
+      ]),
+    });
+    const res = await send(app, 'GET', '/api/todos');
+    const { todos } = (await res.json()) as { todos: Todo[] };
+    expect(todos.map((todo) => [todo.text, todo.tags, todo.done])).toEqual([
+      ['Ship it', [], false],
+      ['Buy milk', ['home'], false],
+    ]);
+  });
+
+  test('adds at most 10 entries', async () => {
+    const store = createTodoStore();
+    const entries = Array.from({ length: 12 }, (_, i) => ({ text: `todo ${i}`, tags: [] }));
+    await loadStarterTodos(store, { fetch: reply(entries) });
+    expect(STARTER_MAX).toBe(10);
+    expect(store.list()).toHaveLength(10);
+    expect(store.list().at(-1)?.text).toBe('todo 0');
+  });
+
+  test('applies the POST rules: invalid entries are skipped and reported, valid ones kept', async () => {
+    const store = createTodoStore();
+    const errors: unknown[] = [];
+    await loadStarterTodos(store, {
+      fetch: reply([
+        { text: '', tags: [] },
+        { text: 'x'.repeat(LIMITS.maxTextLength + 1), tags: [] },
+        { text: 'bad tag', tags: ['Not Valid!'] },
+        'nope',
+        { text: 'fine', tags: ['ok'] },
+      ]),
+      onError: (error) => errors.push(error),
+    });
+    expect(store.list().map((todo) => todo.text)).toEqual(['fine']);
+    expect(errors).toHaveLength(4);
+  });
+
+  test('stops when the list is full', async () => {
+    const store = createTodoStore();
+    for (let i = 0; i < LIMITS.maxTodos; i++) store.add({ text: `t${i}`, tags: [] });
+    await loadStarterTodos(store, { fetch: reply([{ text: 'one more', tags: [] }]) });
+    expect(store.list()).toHaveLength(LIMITS.maxTodos);
+  });
+
+  test.each([
+    ['a network failure', vi.fn(async () => Promise.reject(new Error('ENOTFOUND')))],
+    ['a non-2xx reply', reply('nope', { status: 503 })],
+    ['a body that is not JSON', reply('<html>')],
+    ['JSON that is not an array', reply({ text: 'x', tags: [] })],
+  ])('starts with an empty list and reports %s', async (_name, fetchStub) => {
+    const store = createTodoStore();
+    const errors: unknown[] = [];
+    await loadStarterTodos(store, { fetch: fetchStub, onError: (error) => errors.push(error) });
+    expect(store.list()).toEqual([]);
+    expect(errors).toHaveLength(1);
   });
 });
