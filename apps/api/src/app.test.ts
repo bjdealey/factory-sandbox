@@ -195,6 +195,17 @@ describe('GET /api/todos', () => {
     const { todos } = (await res.json()) as { todos: Todo[] };
     expect(todos.map((t) => t.text)).toEqual(['newer']);
   });
+
+  test('400s a ?since that is not a time, and reports nothing', async () => {
+    const seen: unknown[] = [];
+    const { app } = build({ onError: (e) => seen.push(e) });
+    for (const since of ['banana', '2026-13-45T99:00:00Z', '']) {
+      const res = await send(app, 'GET', `/api/todos?since=${since}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid', message: MESSAGES.badSince });
+    }
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe('POST /api/todos', () => {

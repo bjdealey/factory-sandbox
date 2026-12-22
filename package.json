@@ -1,6 +1,6 @@
 {
   "name": "factory-sandbox",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Sandbox for testing the factory plugin. Not a real product.",
   "type": "module",

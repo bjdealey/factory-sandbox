@@ -56,7 +56,11 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     const since = c.req.query('since');
     const todos = store.list();
     if (since === undefined) return c.json({ todos });
-    const from = new Date(since).toISOString();
+    const time = new Date(since);
+    if (Number.isNaN(time.getTime())) {
+      return c.json({ error: 'invalid', message: MESSAGES.badSince } satisfies ApiError, 400);
+    }
+    const from = time.toISOString();
     return c.json({ todos: todos.filter((todo) => todo.createdAt >= from) });
   });
 
