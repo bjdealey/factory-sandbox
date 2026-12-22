@@ -49,6 +49,7 @@ export const MESSAGES = {
   tooLarge: 'Requests can be at most 4 KB.',
   todoNotFound: "That todo doesn't exist any more.",
   routeNotFound: 'No such API route.',
+  badSince: 'since must be a time such as 2026-12-17T10:00:00Z.',
   internal: 'Something went wrong. Try again.',
   network: "Couldn't reach the server. Try again.",
 } as const;
