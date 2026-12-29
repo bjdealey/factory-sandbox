@@ -97,29 +97,78 @@ describe('/api', () => {
   });
 });
 
-describe('GET /api/debug-sentry', () => {
-  test('throws a fixed test error to onError and answers the normal 500 JSON', async () => {
+describe('/api/debug-sentry', () => {
+  const start = (environment: string) => {
     const seen: unknown[] = [];
-    const { app } = build({ onError: (e) => seen.push(e) });
-    const res = await app.request('/api/debug-sentry');
-    expect(res.status).toBe(500);
-    expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ error: 'internal error', message: MESSAGES.internal });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toBeInstanceOf(Error);
-    expect((seen[0] as Error).message).toBe('Sentry test event from /api/debug-sentry');
+    const clock = { ms: 1_000_000 };
+    const app = createApp({
+      release: { sha: 'x', version: '0.0.0', environment },
+      onError: (e) => seen.push(e),
+      now: () => clock.ms,
+    });
+    const send = async (query: string) => {
+      const res = await app.request(`/api/debug-sentry${query}`, { method: 'POST' });
+      return { status: res.status, body: (await res.json()) as unknown };
+    };
+    return { app, seen, clock, send };
+  };
+
+  test('reports one error, whose message holds only the id', async () => {
+    const { app, seen, send } = start('staging');
+    expect(await send('?id=12345678901234567890&note=hello')).toEqual({
+      status: 202,
+      body: { id: '12345678901234567890' },
+    });
+    expect(seen).toEqual([new Error('factory staging check 12345678901234567890')]);
+    expect((await app.request('/api/debug-sentry?id=2')).status).toBe(404);
   });
 
-  test('is off in production: a plain 404 and nothing reported', async () => {
-    const seen: unknown[] = [];
-    const app = createApp({
-      release: { ...testRelease, environment: 'production' },
-      onError: (e) => seen.push(e),
+  test('exists everywhere outside production', async () => {
+    const { send } = start('development');
+    expect((await send('?id=1')).status).toBe(202);
+  });
+
+  test("doesn't exist in production", async () => {
+    const { seen, send } = start('production');
+    expect(await send('?id=1')).toEqual({
+      status: 404,
+      body: { error: 'not found', message: MESSAGES.routeNotFound },
     });
-    const res = await app.request('/api/debug-sentry');
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: 'not found', message: MESSAGES.routeNotFound });
-    expect(seen).toHaveLength(0);
+    expect(seen).toEqual([]);
+  });
+
+  test('refuses an id that is not 1 to 20 digits, without using up a report', async () => {
+    const { seen, send } = start('staging');
+    for (const query of [
+      '',
+      '?id=',
+      '?id=abc',
+      '?id=1a',
+      '?id=-1',
+      '?id=1%0A',
+      `?id=${'1'.repeat(21)}`,
+    ]) {
+      expect(await send(query), query).toEqual({ status: 400, body: { error: 'bad id' } });
+    }
+    expect(seen).toEqual([]);
+    expect((await send('?id=1')).status).toBe(202);
+  });
+
+  test('accepts one report every 10 seconds, and 20 in all', async () => {
+    const { seen, clock, send } = start('staging');
+    const refused = { status: 429, body: { error: 'too many requests' } };
+    expect((await send('?id=1')).status).toBe(202);
+    clock.ms += 9_999;
+    expect(await send('?id=2')).toEqual(refused);
+    clock.ms += 1;
+    expect((await send('?id=2')).status).toBe(202);
+    for (let id = 3; id <= 20; id += 1) {
+      clock.ms += 10_000;
+      expect((await send(`?id=${id}`)).status).toBe(202);
+    }
+    clock.ms += 3_600_000;
+    expect(await send('?id=21')).toEqual(refused);
+    expect(seen).toHaveLength(20);
   });
 });
 
@@ -142,12 +191,13 @@ describe('with the built page served', () => {
     expect(await res.json()).toEqual({ todos: [] });
   });
 
-  test('GET /api/debug-sentry reaches the throwing handler: a JSON 500, not the page', async () => {
+  test('POST /api/debug-sentry reaches its handler: JSON, not the page', async () => {
     const seen: unknown[] = [];
-    const res = await buildWithPage({ onError: (e) => seen.push(e) }).request('/api/debug-sentry');
-    expect(res.status).toBe(500);
+    const app = buildWithPage({ onError: (e) => seen.push(e) });
+    const res = await app.request('/api/debug-sentry?id=7', { method: 'POST' });
+    expect(res.status).toBe(202);
     expect(res.headers.get('content-type')).toContain('application/json');
-    expect(await res.json()).toEqual({ error: 'internal error', message: MESSAGES.internal });
+    expect(await res.json()).toEqual({ id: '7' });
     expect(seen).toHaveLength(1);
   });
 

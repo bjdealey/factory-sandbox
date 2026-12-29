@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-29
+
+### Added
+
+- The `staging-sentry` workflow, which checks that an error on staging reaches Sentry
+
+### Changed
+
+- The test-error route outside production is now `POST /api/debug-sentry?id=<digits>`, and limits how often it reports
+
 ## [0.1.2] - 2026-12-22
 
 ### Fixed
