@@ -11,6 +11,7 @@ name: sentry-staging
 on:
   push:
     branches: [develop]
+  workflow_dispatch: # sync-develop starts it for the commit it pushes
 
 concurrency:
   group: sentry-staging
