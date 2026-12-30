@@ -19,8 +19,8 @@ As a visitor, I open the page and read the version at the bottom.
 
 ## How it's checked
 
-- Component tests: the footer shows `v` and the build's version when the list is empty, when it has
-  todos and when it can't be loaded.
+- Component tests: the footer shows `v` and the build's version while the list is loading (a
+  `fetch` that never settles), when it is empty, when it has todos and when it can't be loaded.
 - The `@smoke` end-to-end spec reads `/healthz` and checks that the footer shows `v` and that
   `version`. It only reads, so it's safe on production, where it runs after every release.
 - `pnpm factory:check`, `pnpm test` (with coverage), `pnpm build` and `pnpm e2e` pass.
@@ -31,6 +31,8 @@ As a visitor, I open the page and read the version at the bottom.
 - "Why now" wasn't stated: it's a small, visible change to run through the factory.
 - Staging shows the last version number until a release bumps it, so two unreleased staging builds
   show the same one. `/healthz` still tells them apart by commit.
+- The footer names the version of the page the browser is showing. Browsers may reuse a cached page
+  for a while after a release, so a returning visitor may need to reload to see the new version.
 - If the page itself crashes, the existing "Something went wrong" message replaces everything, the
   footer included.
 

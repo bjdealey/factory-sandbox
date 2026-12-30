@@ -68,7 +68,8 @@ page. (S6–S8 are in [SPEC-v1.1.md](SPEC-v1.1.md); the feature is in
 - The footer is there from the first render, whether the list is loading, empty, filled or
   couldn't be loaded.
 - The version is set when the page is built and is the one `/healthz` reports for the same
-  deployment. The page makes no request for it.
+  deployment. The page makes no request for it. A browser that reuses a cached page after a
+  release shows the old version until it's reloaded.
 
 ### What "shared" means
 
@@ -166,7 +167,7 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
   the body-size limit and newest-first ordering, each test with its own store.
 - **Component (Vitest + Testing Library, jsdom):** the page with `fetch` stubbed: empty state,
   adding, validation messages, ticking, deleting, the filter bar, the load-error alert, and the
-  footer in the empty, filled and load-error states.
+  footer in the loading, empty, filled and load-error states.
 - **End to end (Playwright, `e2e/`):** one spec walks add → tick → filter → delete against a
   running server. It is **not** tagged `@smoke`. Staging's list is shared with real visitors
   and CI retries a failed spec once, so the spec:
