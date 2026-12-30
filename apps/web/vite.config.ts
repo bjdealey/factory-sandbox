@@ -13,6 +13,7 @@ export default defineConfig({
   define: {
     __RELEASE__: JSON.stringify(current.sha),
     __ENVIRONMENT__: JSON.stringify(current.environment),
+    __VERSION__: JSON.stringify(current.version),
   },
   server: { proxy: { '/api': 'http://localhost:3000', '/healthz': 'http://localhost:3000' } },
 });
