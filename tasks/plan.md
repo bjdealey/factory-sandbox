@@ -5,9 +5,8 @@ in [spec/SPEC.md](../spec/SPEC.md), [spec/interfaces.md](../spec/interfaces.md) 
 [CONSTRAINTS.md](../CONSTRAINTS.md) and [docs/adr/](../docs/adr/).
 
 Tasks are tracked as GitHub Issues labelled `factory:task`, created from
-`spec/cycles/footer-version/plan.json` by the factory's `create-issues.mjs`. The task list below is
-an ordered index of the plan's keys; the start step replaces them with issue numbers once the
-issues exist.
+`spec/cycles/footer-version/plan.json` by the factory's `create-issues.mjs`. The task list below names
+each task by its issue number.
 
 ## Overview
 
@@ -32,7 +31,7 @@ the footer, its component tests and the `@smoke` check that compares the footer 
 
 ### Phase 1: The footer
 
-- [ ] `page-footer-version`: Show the app's version in the page footer (high)
+- [ ] #72: Show the app's version in the page footer (high)
 
 ### Checkpoint: Complete
 
@@ -42,7 +41,7 @@ the footer, its component tests and the `@smoke` check that compares the footer 
 
 ### Spec coverage
 
-| Requirement                                           | Covered by `page-footer-version`             |
+| Requirement                                           | Covered by #72                               |
 | ----------------------------------------------------- | -------------------------------------------- |
 | The footer's whole text is `v` and the version        | Criterion 1; tests in criterion 3            |
 | There from the first render, in all four list states  | Criterion 3                                  |
