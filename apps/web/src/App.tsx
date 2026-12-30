@@ -138,95 +138,98 @@ export function App() {
   const shown = (todos ?? []).filter((todo) => filterTag === null || todo.tags.includes(filterTag));
 
   return (
-    <main>
-      <h1>{productName}</h1>
-      <p>One list, shared with everyone who has this link. It&apos;s emptied on every deploy.</p>
+    <>
+      <main>
+        <h1>{productName}</h1>
+        <p>One list, shared with everyone who has this link. It&apos;s emptied on every deploy.</p>
 
-      <form onSubmit={(event) => void onSubmit(event)}>
-        <label>
-          Todo
-          <input type="text" value={text} onChange={(event) => setText(event.target.value)} />
-        </label>
-        <label>
-          Tags (comma-separated)
-          <input type="text" value={tags} onChange={(event) => setTags(event.target.value)} />
-        </label>
-        <button type="submit" disabled={adding}>
-          Add
-        </button>
-      </form>
-      {formError !== null && <p role="alert">{formError}</p>}
-
-      {loadError !== null && (
-        <div role="alert">
-          <p>{loadError}</p>
-          <button type="button" onClick={() => void load()}>
-            Try again
+        <form onSubmit={(event) => void onSubmit(event)}>
+          <label>
+            Todo
+            <input type="text" value={text} onChange={(event) => setText(event.target.value)} />
+          </label>
+          <label>
+            Tags (comma-separated)
+            <input type="text" value={tags} onChange={(event) => setTags(event.target.value)} />
+          </label>
+          <button type="submit" disabled={adding}>
+            Add
           </button>
-        </div>
-      )}
+        </form>
+        {formError !== null && <p role="alert">{formError}</p>}
 
-      {todos !== null &&
-        (todos.length === 0 ? (
-          <p>No todos yet.</p>
-        ) : (
-          <>
-            <div role="group" aria-label="Filter by tag">
-              <button
-                type="button"
-                aria-pressed={filterTag === null}
-                onClick={() => setFilterTag(null)}
-              >
-                All
-              </button>
-              {tagsInUse.map((tag) => (
+        {loadError !== null && (
+          <div role="alert">
+            <p>{loadError}</p>
+            <button type="button" onClick={() => void load()}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {todos !== null &&
+          (todos.length === 0 ? (
+            <p>No todos yet.</p>
+          ) : (
+            <>
+              <div role="group" aria-label="Filter by tag">
                 <button
-                  key={tag}
                   type="button"
-                  aria-pressed={filterTag === tag}
-                  onClick={() => toggleFilter(tag)}
+                  aria-pressed={filterTag === null}
+                  onClick={() => setFilterTag(null)}
                 >
-                  {tag}
+                  All
                 </button>
-              ))}
-            </div>
-            <p>{`${todos.filter((todo) => todo.done).length} of ${todos.length} done`}</p>
-            <ul aria-label="Todos">
-              {shown.map((todo) => (
-                <li key={todo.id}>
-                  <input
-                    type="checkbox"
-                    aria-label={`Mark ${todo.text} done`}
-                    checked={todo.done}
-                    onChange={() =>
-                      void change('todos.tick', () => setDone(todo.id, !todo.done), {
-                        ignoreNotFound: true,
-                      })
-                    }
-                  />{' '}
-                  {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}{' '}
-                  {todo.tags.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      aria-pressed={filterTag === tag}
-                      onClick={() => toggleFilter(tag)}
-                    >
-                      {tag}
-                    </button>
-                  ))}{' '}
+                {tagsInUse.map((tag) => (
                   <button
+                    key={tag}
                     type="button"
-                    aria-label={`Delete ${todo.text}`}
-                    onClick={() => void change('todos.delete', () => deleteTodo(todo.id))}
+                    aria-pressed={filterTag === tag}
+                    onClick={() => toggleFilter(tag)}
                   >
-                    Delete
+                    {tag}
                   </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ))}
-    </main>
+                ))}
+              </div>
+              <p>{`${todos.filter((todo) => todo.done).length} of ${todos.length} done`}</p>
+              <ul aria-label="Todos">
+                {shown.map((todo) => (
+                  <li key={todo.id}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Mark ${todo.text} done`}
+                      checked={todo.done}
+                      onChange={() =>
+                        void change('todos.tick', () => setDone(todo.id, !todo.done), {
+                          ignoreNotFound: true,
+                        })
+                      }
+                    />{' '}
+                    {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}{' '}
+                    {todo.tags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={filterTag === tag}
+                        onClick={() => toggleFilter(tag)}
+                      >
+                        {tag}
+                      </button>
+                    ))}{' '}
+                    <button
+                      type="button"
+                      aria-label={`Delete ${todo.text}`}
+                      onClick={() => void change('todos.delete', () => deleteTodo(todo.id))}
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))}
+      </main>
+      <footer>{`v${__VERSION__}`}</footer>
+    </>
   );
 }
