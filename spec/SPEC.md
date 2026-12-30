@@ -59,6 +59,18 @@ commas, then press Add (or Enter).
 - Filtering happens in the page over the loaded list (at most 50 todos); the API has no
   filter parameter.
 
+**S9. See which version is live.** As a visitor, I read the app's version at the bottom of the
+page. (S6–S8 are in [SPEC-v1.1.md](SPEC-v1.1.md); the feature is in
+[features/footer-version.md](features/footer-version.md).)
+
+- The page ends with a footer whose whole text is `v` followed by the version, for example
+  `v0.1.4`. It is plain text: no link and no styling.
+- The footer is there from the first render, whether the list is loading, empty, filled or
+  couldn't be loaded.
+- The version is set when the page is built and is the one `/healthz` reports for the same
+  deployment. The page makes no request for it. A browser that reuses a cached page after a
+  release shows the old version until it's reloaded.
+
 ### What "shared" means
 
 There is one list for everyone. There is no live sync: a visitor sees other people's changes
@@ -154,7 +166,8 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
 - **API (Vitest, `app.request`)**: every endpoint's success and error cases, the 50-todo cap,
   the body-size limit and newest-first ordering, each test with its own store.
 - **Component (Vitest + Testing Library, jsdom):** the page with `fetch` stubbed: empty state,
-  adding, validation messages, ticking, deleting, the filter bar, the load-error alert.
+  adding, validation messages, ticking, deleting, the filter bar, the load-error alert, and the
+  footer in the loading, empty, filled and load-error states.
 - **End to end (Playwright, `e2e/`):** one spec walks add → tick → filter → delete against a
   running server. It is **not** tagged `@smoke`. Staging's list is shared with real visitors
   and CI retries a failed spec once, so the spec:
@@ -164,7 +177,8 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
     fail;
   - ends by checking through `GET /api/todos` that no todo with that tag is left.
 - The existing `@smoke` spec stays side-effect free (it runs against production) and checks the
-  new title.
+  new title. It also reads `/healthz` and checks that the footer shows `v` and that `version`
+  (S9).
 - Every change has tests; `pnpm factory:check` passes before a task is done.
 - **Coverage:** line coverage of at least 80% over `apps/*/src` and `packages/*/src` (entry
   points such as `index.ts` and `main.tsx`, and the Sentry wiring, excluded). The thresholds and
@@ -199,7 +213,9 @@ export function createApp({ release, webDist, onError, store = createTodoStore()
 4. The 51st todo is refused with 409, and the page says the list is full.
 5. `pnpm factory:check`, `pnpm test` (with coverage) and `pnpm e2e` pass; the e2e spec leaves
    no todo carrying its run tag behind.
-6. The factory builds it from three or four `factory:task` issues without asking the owner
+6. On staging and production, the footer shows `v` and the `version` that `/healthz` reports
+   (S9).
+7. The factory builds it from three or four `factory:task` issues without asking the owner
    anything.
 
 ## Out of Scope (Deferred)
