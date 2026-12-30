@@ -210,6 +210,24 @@ from `apps/api`.
 - If the reload itself fails, the page keeps the list it has and shows the load-error alert
   with **Try again**.
 
+### The version (`__VERSION__`)
+
+The page gets its version from a build constant, not from the API:
+
+```ts
+// apps/web/src/vite-env.d.ts
+/** The version this bundle was built from, without a "v", for example "0.1.4". */
+declare const __VERSION__: string;
+```
+
+- `apps/web/vite.config.ts` defines it as `JSON.stringify(current.version)`, next to
+  `__RELEASE__` and `__ENVIRONMENT__`. `current` is `release()` from `scripts/release.ts`, which
+  `/healthz` also uses, so the two agree for one deployment.
+- `App` renders `<footer>` after `<main>`, as its sibling, with the text `v` + `__VERSION__`. It
+  reads the constant while rendering, not when the module loads.
+- Vitest doesn't use `apps/web/vite.config.ts`, so tests that render `App` set the constant with
+  `vi.stubGlobal('__VERSION__', …)`. `App` has no fallback for a missing one.
+
 ## 4. The page's accessible names
 
 Tests (component and end to end) find elements by these roles and names, so they are part of
@@ -228,4 +246,5 @@ the contract.
 | A todo's tag           | `button`, `<tag>`, inside the todo's `listitem`                                               |
 | A todo's Delete button | `button`, `Delete <text>`                                                                     |
 | Load error retry       | `button`, `Try again`                                                                         |
+| Footer                 | `contentinfo`, whose whole text is `v<version>`                                               |
 | Empty state            | text `No todos yet.`                                                                          |

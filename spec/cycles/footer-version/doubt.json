@@ -1,0 +1,14 @@
+[
+  {
+    "id": "D1",
+    "severity": "major",
+    "problem": "The version is built into the bundle and the page's HTML is served without Cache-Control, so a browser may reuse a cached page after a release and show the previous version while /healthz reports the new one.",
+    "resolution": "Not fixed; kept as a known risk. The fix is a Cache-Control header in apps/api, and the owner confirmed API changes are out of scope. The feature file and SPEC S9 now say that a returning visitor may need to reload."
+  },
+  {
+    "id": "D2",
+    "severity": "minor",
+    "problem": "The footer must be there while the list is loading, but the listed component tests covered only the empty, filled and load-error states.",
+    "resolution": "Fixed: the feature file and SPEC's testing strategy now include the loading state."
+  }
+]

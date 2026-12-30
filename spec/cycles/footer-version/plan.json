@@ -1,0 +1,29 @@
+{
+  "issues": [
+    {
+      "key": "page-footer-version",
+      "title": "Show the app's version in the page footer",
+      "goal": "A visitor reads the version of the page they have open, for example v0.1.4, in a footer at the bottom, and it is the version /healthz reports for that deployment.",
+      "acceptance": [
+        "App renders a <footer> right after <main>, as its sibling, whose whole text is 'v' + __VERSION__: plain text with no label, link or styling, no extra request, and no fallback for a missing constant.",
+        "apps/web/vite.config.ts defines __VERSION__ from the version of the existing release() result, and vite-env.d.ts declares it as interfaces.md section 3 shows; no dependency is added and apps/api is unchanged.",
+        "Component tests find the contentinfo role and check its whole text against a stubbed version that isn't the real one, in four states: loading (a fetch that never settles), empty, with todos, and load failed. The existing App tests still pass.",
+        "e2e/smoke.spec.ts (still @smoke, still only reading) gets /healthz and checks that the footer's whole text is 'v' + its version, with no version number written in the spec.",
+        "pnpm e2e e2e/smoke.spec.ts passes against a local server (pnpm build, then node apps/api/src/index.ts on :3000). If Playwright can't find its Chromium, set PLAYWRIGHT_BROWSERS_PATH to the folder the factory plugin's scripts/browsers.mjs prints."
+      ],
+      "verify": "pnpm test && pnpm build && ! grep -q __VERSION__ apps/web/dist/assets/*.js",
+      "likelyFiles": [
+        "apps/web/vite.config.ts",
+        "apps/web/src/vite-env.d.ts",
+        "apps/web/src/App.tsx",
+        "apps/web/src/App.test.tsx",
+        "e2e/smoke.spec.ts"
+      ],
+      "spec": "spec/features/footer-version.md#feature-version-number-in-the-footer",
+      "dependsOn": [],
+      "risk": "high",
+      "riskReason": "release check: changes the @smoke spec release.yml runs on production, where a failure rolls the release back",
+      "areas": ["web"]
+    }
+  ]
+}
