@@ -46,6 +46,9 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   vi.mocked(reportError).mockClear();
   vi.unstubAllGlobals();
+  // Vite defines the version at build time; Vitest doesn't use that config. It isn't the real
+  // version, so the footer can only match by reading the constant.
+  vi.stubGlobal('__VERSION__', '9.8.7');
 });
 
 afterEach(() => {
@@ -757,4 +760,41 @@ test('a query key that is not valid percent-encoding is left alone', async () =>
   expect(window.location.search).toBe('?%E0%A4%A=1&tag=work');
   fireEvent.click(within(filterBar()).getByRole('button', { name: 'work' }));
   expect(window.location.search).toBe('?%E0%A4%A=1');
+});
+
+function expectVersionFooter() {
+  const footer = screen.getByRole('contentinfo');
+  expect(footer.textContent).toBe('v9.8.7');
+  expect(screen.getByRole('main').nextElementSibling).toBe(footer);
+}
+
+test('the footer shows the version while the list is loading', () => {
+  const fetchStub = stubFetch(() => new Promise<Response>(() => {}));
+  render(<App />);
+  expectVersionFooter();
+  expect(screen.queryByText('No todos yet.')).toBeNull();
+  expect(screen.queryByRole('list', { name: 'Todos' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(fetchStub).toHaveBeenCalledTimes(1);
+});
+
+test('the footer shows the version when the list is empty', async () => {
+  stubFetch(() => json({ todos: [] }));
+  render(<App />);
+  await screen.findByText('No todos yet.');
+  expectVersionFooter();
+});
+
+test('the footer shows the version when there are todos', async () => {
+  stubFetch(() => json({ todos: [todo('a', 'Buy milk', ['home'])] }));
+  render(<App />);
+  await screen.findByRole('list', { name: 'Todos' });
+  expectVersionFooter();
+});
+
+test('the footer shows the version when the list cannot be loaded', async () => {
+  stubFetch(() => json({ error: 'internal error', message: MESSAGES.internal }, 500));
+  render(<App />);
+  await screen.findByRole('alert');
+  expectVersionFooter();
 });
